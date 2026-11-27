@@ -212,7 +212,7 @@ function createWindow({ show = true } = {}) {
     minWidth: 880,
     minHeight: 620,
     show,
-    backgroundColor: '#0a0e14',
+    backgroundColor: '#0a0a0a',
     title: 'NetShell Store',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
