@@ -1,0 +1,222 @@
+'use strict'
+
+// The install pipeline, in plain Node so it can be exercised without Electron.
+//
+// Nothing here asks winget, a package feed or another NetShell app for anything: an entry is a
+// plain URL, or a GitHub release plus an asset pattern, and the result is files on disk under the
+// install root this app owns. The catalog is data (catalog.json), never code.
+//
+//   resolveEntry(entry)                    -> { url, version, assetName, size }
+//   downloadTo(url, file, onProgress)      -> bytes written
+//   extractArchive(file, dest, { sevenZip }) -> void
+//   installEntry(entry, options)           -> { version, exePath, directory }
+
+const fsp = require('node:fs/promises')
+const fs = require('node:fs')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+
+const GITHUB_API = 'https://api.github.com'
+
+/** An asset name is for display and for picking an extension; a data: URL has neither. */
+function shorten(name, fallback) {
+  return name.length > 0 && name.length <= 120 && /^[a-z0-9][a-z0-9._+-]*$/i.test(name) ? name : fallback
+}
+
+/** A GitHub release's asset matching the entry's pattern, or a pinned url. No winget involved. */
+async function resolveEntry(entry, { githubToken = null, fetchImpl = fetch } = {}) {
+  if (typeof entry.url === 'string' && entry.url.length > 0) {
+    const name = shorten(decodeURIComponent(new URL(entry.url).pathname.split('/').pop() || ''), entry.id)
+    return { url: entry.url, version: entry.version || 'pinned', assetName: name, size: null }
+  }
+
+  if (typeof entry.repo !== 'string' || entry.repo.length === 0) {
+    throw new Error(`${entry.id}: the catalog entry has neither a url nor a repo.`)
+  }
+
+  const headers = { accept: 'application/vnd.github+json' }
+  if (typeof githubToken === 'string' && githubToken.length > 0) headers.authorization = `Bearer ${githubToken}`
+
+  const response = await fetchImpl(`${GITHUB_API}/repos/${entry.repo}/releases/latest`, { headers })
+  if (!response.ok) {
+    throw new Error(`${entry.id}: GitHub answered ${response.status} for ${entry.repo}/releases/latest.`)
+  }
+
+  const release = await response.json()
+  const assets = Array.isArray(release.assets) ? release.assets : []
+  const pattern = new RegExp(entry.asset ?? '.')
+  const asset = assets.find((candidate) => pattern.test(candidate.name))
+
+  if (asset === undefined) {
+    const names = assets.slice(0, 8).map((candidate) => candidate.name).join(', ')
+    throw new Error(`${entry.id}: no asset in ${release.tag_name} matches ${entry.asset}. Saw: ${names}`)
+  }
+
+  return { url: asset.browser_download_url, version: release.tag_name, assetName: asset.name, size: asset.size }
+}
+
+/** Streams a URL to a file, reporting bytes so the window can show progress. */
+async function downloadTo(url, file, { onProgress = () => {}, fetchImpl = fetch } = {}) {
+  const response = await fetchImpl(url)
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`)
+
+  const total = Number(response.headers.get('content-length') || 0)
+  await fsp.mkdir(path.dirname(file), { recursive: true })
+
+  if (response.body === null) {
+    const buffer = Buffer.from(await response.arrayBuffer())
+    await fsp.writeFile(file, buffer)
+    onProgress(buffer.length, buffer.length)
+    return buffer.length
+  }
+
+  const handle = await fsp.open(file, 'w')
+  let written = 0
+  try {
+    for await (const chunk of response.body) {
+      await handle.write(chunk)
+      written += chunk.length
+      onProgress(written, total)
+    }
+  } finally {
+    await handle.close()
+  }
+
+  return written
+}
+
+function run(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: 'ignore', windowsHide: true, ...options })
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`${path.basename(command)} exited ${code}`))
+    })
+  })
+}
+
+/**
+ * Unpacks an archive into a destination.
+ *
+ *   zip  PowerShell's Expand-Archive, which every supported Windows has
+ *   7z   the standalone 7zr.exe the store fetched first; paths go through the environment so a
+ *        directory with spaces or quotes never lands in a PowerShell or command line
+ *   exe  7-Zip's self-extracting builds, which take -y and -o
+ */
+async function extractArchive(file, destination, { sevenZip = null } = {}) {
+  await fsp.mkdir(destination, { recursive: true })
+  const extension = path.extname(file).toLowerCase()
+
+  if (extension === '.zip') {
+    await run('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      'Expand-Archive -LiteralPath $env:NETSHELL_ARCHIVE -DestinationPath $env:NETSHELL_DEST -Force',
+    ], { env: { ...process.env, NETSHELL_ARCHIVE: file, NETSHELL_DEST: destination } })
+    return
+  }
+
+  if (extension === '.7z') {
+    if (sevenZip === null) throw new Error('A .7z build needs 7zr.exe; install the 7-Zip entry first.')
+    await run(sevenZip, ['x', file, `-o${destination}`, '-y', '-bso0', '-bsp0'])
+    return
+  }
+
+  if (extension === '.exe') {
+    // 7-Zip's own SFX installers extract silently to -o without touching the registry.
+    await run(file, ['-y', `-o${destination}`, '-bso0', '-bsp0'])
+    return
+  }
+
+  throw new Error(`${extension || 'That file'} is not an archive the store can unpack.`)
+}
+
+/** The executable an entry promises, found up to three folders deep (builds nest a folder). */
+async function findExecutable(directory, wanted = null) {
+  const queue = [{ dir: directory, depth: 0 }]
+  const executables = []
+
+  while (queue.length > 0) {
+    const { dir, depth } = queue.shift()
+    let entries
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (depth < 3) queue.push({ dir: full, depth: depth + 1 })
+        continue
+      }
+      if (!entry.isFile() || path.extname(entry.name).toLowerCase() !== '.exe') continue
+
+      if (wanted !== null && entry.name.toLowerCase() === wanted.toLowerCase()) return full
+      executables.push(full)
+    }
+  }
+
+  return wanted === null ? (executables[0] ?? null) : null
+}
+
+/**
+ * Fetches a catalog entry and unpacks it under installRoot/<id>. extraction is a separate step the
+ * caller can skip (a tool such as 7zr.exe is a single file), which keeps this usable for both.
+ */
+async function installEntry(entry, { installRoot, downloadsDir, sevenZip = null, onProgress = () => {}, fetchImpl = fetch } = {}) {
+  const resolved = await resolveEntry(entry, { fetchImpl })
+
+  // The local file is named from the entry, not from the URL: an asset name is attacker- and
+  // server-controlled, and a data: or query-heavy URL has no usable name at all. The extension is
+  // what extractArchive reads, so it comes from the catalog's archive field first.
+  const extension = entry.archive ? `.${entry.archive}` : (path.extname(resolved.assetName) || '.bin')
+  const archiveFile = path.join(downloadsDir, `${entry.id}${extension}`)
+
+  await downloadTo(resolved.url, archiveFile, { onProgress, fetchImpl })
+
+  const directory = path.join(installRoot, entry.id)
+  await fsp.rm(directory, { recursive: true, force: true })
+
+  let exePath = null
+  if (entry.kind === 'tool' && path.extname(resolved.assetName).toLowerCase() === '.exe') {
+    // A bare executable is the tool: keep it as-is instead of running it as an installer.
+    await fsp.mkdir(directory, { recursive: true })
+    exePath = path.join(directory, resolved.assetName)
+    await fsp.copyFile(archiveFile, exePath)
+  } else {
+    await extractArchive(archiveFile, directory, { sevenZip })
+    exePath = await findExecutable(directory, entry.exe ?? null)
+  }
+
+  await fsp.rm(archiveFile, { force: true })
+
+  return {
+    id: entry.id,
+    version: resolved.version,
+    assetName: resolved.assetName,
+    directory,
+    exePath,
+    installedAt: new Date().toISOString(),
+  }
+}
+
+/** Is this recorded install still on disk? A user may uninstall an emulator behind our back. */
+function installIsPresent(record) {
+  if (record === null || typeof record !== 'object') return false
+  if (typeof record.exePath !== 'string' || record.exePath.length === 0) return fs.existsSync(record.directory)
+  return fs.existsSync(record.exePath)
+}
+
+module.exports = {
+  GITHUB_API,
+  resolveEntry,
+  downloadTo,
+  extractArchive,
+  findExecutable,
+  installEntry,
+  installIsPresent,
+}

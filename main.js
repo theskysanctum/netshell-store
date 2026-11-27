@@ -1,0 +1,301 @@
+'use strict'
+
+// NetShell Store - installs emulators and tools from plain URLs, then wires them with the core.
+//
+// The catalog (catalog.json) is data: a GitHub release plus an asset pattern, or a pinned url.
+// There is no winget, no feed and no shared state with another NetShell program - this app owns
+// two files under its own userData folder:
+//   store.json     where installs go, the BIOS root and the ROM root MAME needs
+//   installs.json  what it installed, with the executable it found
+//
+// After an install it can run the vendored core's BIOS wiring for that emulator, which is the same
+// idempotent config write NetShell Setup performs; both are safe to run in either order.
+
+const { app, BrowserWindow, dialog, ipcMain } = require('electron')
+const fsp = require('node:fs/promises')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const core = require('./vendor/netshell-core')
+const store = require('./store')
+
+const SMOKE = process.argv.includes('--smoke')
+const ROOT = path.join(os.homedir(), 'NetShell')
+const CATALOG = require('./catalog.json')
+
+app.setName('NetShell Store')
+
+let mainWindow = null
+let settings = null
+let installs = null
+
+function settingsFile() {
+  return path.join(app.getPath('userData'), 'store.json')
+}
+
+function installsFile() {
+  return path.join(app.getPath('userData'), 'installs.json')
+}
+
+function sevenZipFile() {
+  return path.join(app.getPath('userData'), 'tools', '7zr.exe')
+}
+
+function downloadsDirectory() {
+  return path.join(app.getPath('userData'), 'downloads')
+}
+
+function defaultSettings() {
+  return {
+    installRoot: path.join(ROOT, 'Emulators'),
+    biosRoot: path.join(ROOT, 'BIOS'),
+    romsRoot: path.join(ROOT, 'ROMs'),
+    githubToken: '',
+  }
+}
+
+function currentSettings() {
+  if (settings !== null) return settings
+
+  try {
+    settings = { ...defaultSettings(), ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }
+  } catch {
+    settings = defaultSettings()
+  }
+
+  return settings
+}
+
+function saveSettings(patch = {}) {
+  settings = { ...currentSettings(), ...patch }
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+  fs.writeFileSync(settingsFile(), `${JSON.stringify(settings, null, 2)}\n`)
+  return settings
+}
+
+function currentInstalls() {
+  if (installs !== null) return installs
+
+  try {
+    installs = JSON.parse(fs.readFileSync(installsFile(), 'utf8'))
+  } catch {
+    installs = {}
+  }
+
+  return installs
+}
+
+function saveInstalls() {
+  fs.mkdirSync(path.dirname(installsFile()), { recursive: true })
+  fs.writeFileSync(installsFile(), `${JSON.stringify(currentInstalls(), null, 2)}\n`)
+  return currentInstalls()
+}
+
+/** 7zr.exe, wherever this app put it: its own tools folder, or a recorded install. */
+function sevenZip() {
+  const recorded = currentInstalls().sevenzip
+  if (recorded && typeof recorded.exePath === 'string' && fs.existsSync(recorded.exePath)) return recorded.exePath
+  return fs.existsSync(sevenZipFile()) ? sevenZipFile() : null
+}
+
+function sendProgress(payload) {
+  if (mainWindow !== null && !mainWindow.isDestroyed()) mainWindow.webContents.send('store:progress', payload)
+}
+
+function buildState() {
+  const recorded = currentInstalls()
+
+  return {
+    settings: currentSettings(),
+    coreVersion: core.platforms.coreVersion(),
+    sevenZip: sevenZip(),
+    entries: CATALOG.entries.map((entry) => {
+      const install = recorded[entry.id] ?? null
+      return {
+        id: entry.id,
+        name: entry.name,
+        kind: entry.kind,
+        source: entry.url ? 'pinned url' : `github: ${entry.repo}`,
+        version: entry.version ?? null,
+        bios: entry.bios === true,
+        note: entry.note ?? null,
+        install: install === null ? null : { ...install, present: store.installIsPresent(install) },
+      }
+    }),
+  }
+}
+
+function registerHandlers() {
+  ipcMain.handle('store:state', () => buildState())
+
+  ipcMain.handle('store:pick-root', async (_event, kind) => {
+    const labels = { install: 'install folder', bios: 'BIOS folder', roms: 'ROM root' }
+    const keys = { install: 'installRoot', bios: 'biosRoot', roms: 'romsRoot' }
+    if (!Object.prototype.hasOwnProperty.call(keys, kind)) throw new Error(`Unknown folder "${kind}".`)
+
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: `Choose the ${labels[kind]}`,
+      defaultPath: currentSettings()[keys[kind]],
+      properties: ['openDirectory', 'createDirectory'],
+    })
+
+    if (result.canceled || result.filePaths.length === 0) return buildState()
+    saveSettings({ [keys[kind]]: result.filePaths[0] })
+    return buildState()
+  })
+
+  ipcMain.handle('store:set-token', (_event, token) => {
+    // A GitHub token only raises the unauthenticated rate limit; it is this app's own setting.
+    saveSettings({ githubToken: String(token ?? '').trim() })
+    return buildState()
+  })
+
+  ipcMain.handle('store:install', async (_event, id) => {
+    const entry = CATALOG.entries.find((candidate) => candidate.id === id)
+    if (entry === undefined) throw new Error(`No catalog entry "${id}".`)
+
+    const { installRoot, githubToken } = currentSettings()
+    const resolved = await store.resolveEntry(entry, { githubToken: githubToken || null })
+
+    sendProgress({ id, phase: 'starting', assetName: resolved.assetName, version: resolved.version, received: 0, total: resolved.size ?? 0 })
+
+    const record = await store.installEntry(entry, {
+      installRoot,
+      downloadsDir: downloadsDirectory(),
+      sevenZip: sevenZip(),
+      onProgress: (received, total) => sendProgress({ id, phase: 'downloading', received, total }),
+    })
+
+    currentInstalls()[id] = record
+    saveInstalls()
+    sendProgress({ id, phase: 'done', received: 0, total: 0 })
+    return buildState()
+  })
+
+  ipcMain.handle('store:remove', async (_event, id) => {
+    const record = currentInstalls()[id]
+    if (record === undefined) return buildState()
+
+    if (typeof record.directory === 'string') await fsp.rm(record.directory, { recursive: true, force: true })
+    delete currentInstalls()[id]
+    saveInstalls()
+    return buildState()
+  })
+
+  /** The core's BIOS wiring for an emulator this store installed. Idempotent, like Setup's pass. */
+  ipcMain.handle('store:wire', (_event, id) => {
+    const entry = CATALOG.entries.find((candidate) => candidate.id === id)
+    const record = currentInstalls()[id]
+    if (entry === undefined || record === undefined) throw new Error(`"${id}" is not installed.`)
+
+    const emulatorId = entry.coreId ?? entry.id
+    const found = core.wiring.detectEmulators({ overrides: { [emulatorId]: record.exePath } })
+    const emulator = found.find((candidate) => candidate.id === emulatorId)
+    if (emulator === undefined) throw new Error(`The core does not know an emulator called "${emulatorId}".`)
+
+    const { biosRoot, romsRoot } = currentSettings()
+    const changes = core.wiring.wireBios(emulator, { biosRoot, romsRoot })
+
+    return {
+      emulator: emulator.name,
+      changes,
+      changed: changes.filter((change) => change.changed).length,
+    }
+  })
+}
+
+function createWindow({ show = true } = {}) {
+  mainWindow = new BrowserWindow({
+    width: 1080,
+    height: 800,
+    minWidth: 880,
+    minHeight: 620,
+    show,
+    backgroundColor: '#0a0e14',
+    title: 'NetShell Store',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  })
+
+  mainWindow.removeMenu()
+  mainWindow.loadFile(path.join(__dirname, 'index.html'))
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+
+  return mainWindow
+}
+
+registerHandlers()
+
+/** --smoke: load the real window hidden, read back what it rendered, report and quit. */
+function runSmoke() {
+  const errors = []
+  const window = createWindow({ show: false })
+
+  window.webContents.on('console-message', (...args) => {
+    const details = args[0] && typeof args[0] === 'object' && 'message' in args[0] ? args[0] : null
+    const level = details ? details.level : args[1]
+    const message = details ? details.message : args[2]
+    if (level === 'error' || level === 3) errors.push(String(message))
+  })
+
+  window.webContents.on('render-process-gone', (_event, details) => {
+    errors.push(`renderer gone: ${details.reason}`)
+  })
+
+  window.webContents.once('did-finish-load', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+
+    let rendered = null
+    try {
+      rendered = await window.webContents.executeJavaScript(
+        `({
+          rows: document.querySelectorAll('.entry').length,
+          installable: document.querySelectorAll('.entry button.primary:not(:disabled)').length,
+          coreLine: document.getElementById('core-line').textContent,
+          installRoot: document.getElementById('install-root').textContent,
+          sevenZip: document.getElementById('sevenzip-line').textContent,
+        })`,
+      )
+    } catch (error) {
+      errors.push(`executeJavaScript: ${error.message}`)
+    }
+
+    const state = buildState()
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: errors.length === 0,
+        coreVersion: state.coreVersion,
+        catalog: state.entries.map((entry) => `${entry.id}:${entry.install === null ? 'not-installed' : entry.install.version}`),
+        sevenZip: state.sevenZip,
+        rendered,
+        errors,
+      })}\n`,
+    )
+
+    app.quit()
+  })
+}
+
+app.whenReady().then(() => {
+  if (SMOKE) {
+    runSmoke()
+    return
+  }
+
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  app.quit()
+})

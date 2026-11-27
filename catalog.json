@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-11-27",
+  "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link. Add entries with either; no code change is needed.",
+  "entries": [
+    {
+      "id": "retroarch",
+      "name": "RetroArch",
+      "kind": "emulator",
+      "coreId": "retroarch",
+      "url": "https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch.7z",
+      "version": "1.22.2",
+      "archive": "7z",
+      "exe": "retroarch.exe",
+      "bios": true,
+      "note": "Pinned to the libretro buildbot, which is where the Windows binary is published; GitHub carries source only."
+    },
+    {
+      "id": "duckstation",
+      "name": "DuckStation",
+      "kind": "emulator",
+      "coreId": "duckstation",
+      "repo": "stenzek/duckstation",
+      "asset": "^duckstation-windows-x64-release\\.zip$",
+      "archive": "zip",
+      "exe": "duckstation-qt-x64-ReleaseLTCG.exe",
+      "bios": true
+    },
+    {
+      "id": "pcsx2",
+      "name": "PCSX2",
+      "kind": "emulator",
+      "coreId": "pcsx2",
+      "repo": "PCSX2/pcsx2",
+      "asset": "-windows-x64-Qt\\.7z$",
+      "archive": "7z",
+      "exe": "pcsx2-qt.exe",
+      "bios": true
+    },
+    {
+      "id": "melonds",
+      "name": "melonDS",
+      "kind": "emulator",
+      "coreId": "melonds",
+      "repo": "melonds-emu/melonds",
+      "asset": "windows-x86_64\\.zip$",
+      "archive": "zip",
+      "exe": "melonDS.exe",
+      "bios": true
+    },
+    {
+      "id": "sevenzip",
+      "name": "7-Zip (7zr.exe)",
+      "kind": "tool",
+      "repo": "ip7z/7zip",
+      "asset": "^7zr\\.exe$",
+      "archive": "exe",
+      "exe": "7zr.exe",
+      "note": "The standalone 7z extractor. The store needs it to unpack .7z emulator builds."
+    }
+  ]
+}

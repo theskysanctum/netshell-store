@@ -1,0 +1,15 @@
+{
+  "name": "netshell-store",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NetShell Store: installs emulators and tools from plain URLs, then wires them with the core",
+  "main": "main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  }
+}
