@@ -7,6 +7,7 @@
 // install root this app owns. The catalog is data (catalog.json), never code.
 //
 //   resolveEntry(entry)                    -> { url, version, assetName, size }
+//   packageEntry(entry, packagesDir)       -> { file, version, assetName, size }
 //   downloadTo(url, file, onProgress)      -> bytes written
 //   extractArchive(file, dest, { sevenZip }) -> void
 //   installEntry(entry, options)           -> { version, exePath, directory }
@@ -55,9 +56,51 @@ async function resolveEntry(entry, { githubToken = null, fetchImpl = fetch } = {
   return { url: asset.browser_download_url, version: release.tag_name, assetName: asset.name, size: asset.size }
 }
 
+/**
+ * A zip kept in a GitHub repo's packages folder, rather than on the publisher's own release page.
+ *
+ * Some emulators have no Windows download the store can use (xemu publishes source builds), so the
+ * archive is hosted in the catalog's repo the way GridShell hosted Dolphin: one folder of zips,
+ * named by the entry's `package`. A private repo needs the GitHub token; a public one is fetched
+ * straight from the raw host.
+ */
+function packageEntry(entry, { packages = {}, githubToken = null } = {}) {
+  const file = String(entry.package ?? '')
+  if (file.length === 0) throw new Error(`${entry.id}: the catalog entry names no package.`)
+
+  const repo = typeof packages.repo === 'string' ? packages.repo.trim() : ''
+  if (repo.length === 0) throw new Error(`${entry.id}: the catalog names no packages repo for ${file}.`)
+
+  const ref = typeof packages.ref === 'string' && packages.ref.length > 0 ? packages.ref : 'main'
+  const folder = String(packages.path || 'packages').replace(/^\/+|\/+$/g, '')
+  const route = `${folder}/${file}`
+  const label = `${repo}/${route}`
+  const version = entry.version || 'GitHub package'
+
+  if (typeof githubToken === 'string' && githubToken.length > 0) {
+    return {
+      url: `${GITHUB_API}/repos/${repo}/contents/${route}?ref=${encodeURIComponent(ref)}`,
+      headers: { accept: 'application/vnd.github.raw', authorization: `Bearer ${githubToken}` },
+      version,
+      assetName: file,
+      size: null,
+      label,
+    }
+  }
+
+  return {
+    url: `https://raw.githubusercontent.com/${repo}/${ref}/${route}`,
+    headers: {},
+    version,
+    assetName: file,
+    size: null,
+    label,
+  }
+}
+
 /** Streams a URL to a file, reporting bytes so the window can show progress. */
-async function downloadTo(url, file, { onProgress = () => {}, fetchImpl = fetch } = {}) {
-  const response = await fetchImpl(url)
+async function downloadTo(url, file, { onProgress = () => {}, fetchImpl = fetch, headers = {} } = {}) {
+  const response = await fetchImpl(url, { headers })
   if (!response.ok) throw new Error(`${response.status} ${response.statusText} for ${url}`)
 
   const total = Number(response.headers.get('content-length') || 0)
@@ -167,8 +210,13 @@ async function findExecutable(directory, wanted = null) {
  * Fetches a catalog entry and unpacks it under installRoot/<id>. extraction is a separate step the
  * caller can skip (a tool such as 7zr.exe is a single file), which keeps this usable for both.
  */
-async function installEntry(entry, { installRoot, downloadsDir, sevenZip = null, onProgress = () => {}, fetchImpl = fetch } = {}) {
-  const resolved = await resolveEntry(entry, { fetchImpl })
+async function installEntry(entry, { installRoot, downloadsDir, packages = {}, sevenZip = null, onProgress = () => {}, fetchImpl = fetch, githubToken = null } = {}) {
+  // An entry with a `package` is a zip in the catalog's GitHub packages folder; every other entry
+  // is a release asset or a pinned url on the publisher's own site.
+  const packaged = typeof entry.package === 'string' && entry.package.length > 0
+  const resolved = packaged
+    ? packageEntry(entry, { packages, githubToken })
+    : await resolveEntry(entry, { githubToken, fetchImpl })
 
   // The local file is named from the entry, not from the URL: an asset name is attacker- and
   // server-controlled, and a data: or query-heavy URL has no usable name at all. The extension is
@@ -176,7 +224,12 @@ async function installEntry(entry, { installRoot, downloadsDir, sevenZip = null,
   const extension = entry.archive ? `.${entry.archive}` : (path.extname(resolved.assetName) || '.bin')
   const archiveFile = path.join(downloadsDir, `${entry.id}${extension}`)
 
-  await downloadTo(resolved.url, archiveFile, { onProgress, fetchImpl })
+  try {
+    await downloadTo(resolved.url, archiveFile, { onProgress, fetchImpl, headers: resolved.headers })
+  } catch (error) {
+    if (!packaged) throw error
+    throw new Error(`${entry.id}: could not fetch ${resolved.label} (${error.message}). A private repo needs the GitHub token.`)
+  }
 
   const directory = path.join(installRoot, entry.id)
   await fsp.rm(directory, { recursive: true, force: true })
@@ -214,6 +267,7 @@ function installIsPresent(record) {
 module.exports = {
   GITHUB_API,
   resolveEntry,
+  packageEntry,
   downloadTo,
   extractArchive,
   findExecutable,

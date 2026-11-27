@@ -1,7 +1,13 @@
 {
   "schemaVersion": 1,
   "updated": "2026-11-27",
-  "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link. Add entries with either; no code change is needed.",
+  "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link, and a `package` is a zip in the packages repo below. Add entries with any of them; no code change is needed.",
+  "packages": {
+    "repo": "theskysanctum/netshell-store",
+    "ref": "main",
+    "path": "packages",
+    "note": "Where `package` entries come from: zips committed in this folder are fetched at install time, from the raw host when the repo is public and through the API when a GitHub token is set."
+  },
   "entries": [
     {
       "id": "retroarch",
@@ -47,6 +53,16 @@
       "archive": "zip",
       "exe": "melonDS.exe",
       "bios": true
+    },
+    {
+      "id": "xemu",
+      "name": "xemu",
+      "kind": "emulator",
+      "package": "xemu.zip",
+      "archive": "zip",
+      "exe": "xemu.exe",
+      "bios": false,
+      "note": "Hosted as packages/xemu.zip in the packages repo, since xemu publishes source builds. No BIOS wiring: xemu keeps its own settings."
     },
     {
       "id": "sevenzip",

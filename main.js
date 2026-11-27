@@ -2,7 +2,8 @@
 
 // NetShell Store - installs emulators and tools from plain URLs, then wires them with the core.
 //
-// The catalog (catalog.json) is data: a GitHub release plus an asset pattern, or a pinned url.
+// The catalog (catalog.json) is data: a GitHub release plus an asset pattern, a pinned url, or a
+// zip in the packages repo.
 // There is no winget, no feed and no shared state with another NetShell program - this app owns
 // two files under its own userData folder:
 //   store.json     where installs go, the BIOS root and the ROM root MAME needs
@@ -45,6 +46,7 @@ function sevenZipFile() {
 function downloadsDirectory() {
   return path.join(app.getPath('userData'), 'downloads')
 }
+
 
 function defaultSettings() {
   return {
@@ -116,7 +118,11 @@ function buildState() {
         id: entry.id,
         name: entry.name,
         kind: entry.kind,
-        source: entry.url ? 'pinned url' : `github: ${entry.repo}`,
+        source: entry.package
+          ? `github packages: ${entry.package}`
+          : entry.url
+            ? 'pinned url'
+            : `github: ${entry.repo}`,
         version: entry.version ?? null,
         bios: entry.bios === true,
         note: entry.note ?? null,
@@ -156,13 +162,19 @@ function registerHandlers() {
     if (entry === undefined) throw new Error(`No catalog entry "${id}".`)
 
     const { installRoot, githubToken } = currentSettings()
-    const resolved = await store.resolveEntry(entry, { githubToken: githubToken || null })
+    // A packaged entry is a zip in the catalog's packages repo, so it resolves to that file.
+    const packaged = typeof entry.package === 'string' && entry.package.length > 0
+    const resolved = packaged
+      ? store.packageEntry(entry, { packages: CATALOG.packages, githubToken: githubToken || null })
+      : await store.resolveEntry(entry, { githubToken: githubToken || null })
 
     sendProgress({ id, phase: 'starting', assetName: resolved.assetName, version: resolved.version, received: 0, total: resolved.size ?? 0 })
 
     const record = await store.installEntry(entry, {
       installRoot,
       downloadsDir: downloadsDirectory(),
+      packages: CATALOG.packages,
+      githubToken: githubToken || null,
       sevenZip: sevenZip(),
       onProgress: (received, total) => sendProgress({ id, phase: 'downloading', received, total }),
     })
