@@ -4,10 +4,13 @@
 //
 // The catalog (catalog.json) is data: a GitHub release plus an asset pattern, a pinned url, or a
 // zip in the packages repo.
-// There is no winget, no feed and no shared state with another NetShell program - this app owns
-// two files under its own userData folder:
-//   store.json     where installs go, the BIOS root and the ROM root MAME needs
+// There is no winget and no feed, and this app owns two files under its own userData folder:
+//   store.json     the BIOS root, the GitHub token and nothing else about locations
 //   installs.json  what it installed, with the executable it found
+//
+// Where an install goes is not this app's choice: the emulators folder and the games folder are the
+// shell's shared settings (paths.js, Settings → Advanced), the same folders NetShell ROMs reads and
+// NetShell Config wires, so an emulator installed here is found by all of them.
 //
 // After an install it can run the vendored core's BIOS wiring for that emulator, which is the same
 // idempotent config write NetShell Setup performs; both are safe to run in either order.
@@ -19,6 +22,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const core = require('./vendor/netshell-core')
+const paths = require('./paths')
 const store = require('./store')
 
 const SMOKE = process.argv.includes('--smoke')
@@ -50,30 +54,33 @@ function downloadsDirectory() {
 
 function defaultSettings() {
   return {
-    installRoot: path.join(ROOT, 'Emulators'),
     biosRoot: path.join(ROOT, 'BIOS'),
-    romsRoot: path.join(ROOT, 'ROMs'),
     githubToken: '',
   }
 }
 
 function currentSettings() {
-  if (settings !== null) return settings
-
-  try {
-    settings = { ...defaultSettings(), ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }
-  } catch {
-    settings = defaultSettings()
+  if (settings === null) {
+    try {
+      settings = { ...defaultSettings(), ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }
+    } catch {
+      settings = defaultSettings()
+    }
   }
 
-  return settings
+  // The two folders are read fresh from the shell's shared settings, so a change made in Settings →
+  // Advanced moves where this store installs without a restart.
+  const shared = paths.read()
+  return { ...settings, installRoot: shared.emulatorsRoot, romsRoot: shared.romsRoot }
 }
 
 function saveSettings(patch = {}) {
-  settings = { ...currentSettings(), ...patch }
+  // Only this app's own settings are stored here; the folders are the shell's.
+  const { installRoot, romsRoot, ...own } = { ...currentSettings(), ...patch }
+  settings = own
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), `${JSON.stringify(settings, null, 2)}\n`)
-  return settings
+  return currentSettings()
 }
 
 function currentInstalls() {
@@ -136,7 +143,7 @@ function registerHandlers() {
   ipcMain.handle('store:state', () => buildState())
 
   ipcMain.handle('store:pick-root', async (_event, kind) => {
-    const labels = { install: 'install folder', bios: 'BIOS folder', roms: 'ROM root' }
+    const labels = { install: 'emulators folder', bios: 'BIOS folder', roms: 'games folder' }
     const keys = { install: 'installRoot', bios: 'biosRoot', roms: 'romsRoot' }
     if (!Object.prototype.hasOwnProperty.call(keys, kind)) throw new Error(`Unknown folder "${kind}".`)
 
@@ -147,7 +154,12 @@ function registerHandlers() {
     })
 
     if (result.canceled || result.filePaths.length === 0) return buildState()
-    saveSettings({ [keys[kind]]: result.filePaths[0] })
+
+    // The games and emulators folders are shared with the rest of NetShell, so a choice here is the
+    // same choice Settings → Advanced makes; only the BIOS folder is this store's own.
+    if (kind === 'install') paths.write({ emulatorsRoot: result.filePaths[0] })
+    else if (kind === 'roms') paths.write({ romsRoot: result.filePaths[0] })
+    else saveSettings({ biosRoot: result.filePaths[0] })
     return buildState()
   })
 
