@@ -6,6 +6,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('netshellStore', {
+  accent: () => ipcRenderer.invoke('theme:accent'),
   state: () => ipcRenderer.invoke('store:state'),
   pickRoot: (kind) => ipcRenderer.invoke('store:pick-root', kind),
   setToken: (token) => ipcRenderer.invoke('store:set-token', token),
