@@ -9,6 +9,8 @@ const elements = {
   romsRoot: document.getElementById('roms-root'),
   sevenZip: document.getElementById('sevenzip-line'),
   entries: document.getElementById('entries'),
+  programs: document.getElementById('programs'),
+  programsBase: document.getElementById('programs-base'),
   log: document.getElementById('log'),
   token: document.getElementById('token'),
 }
@@ -56,9 +58,10 @@ function progressLine(entry) {
 
   const label = document.createElement('span')
   label.className = 'hint'
+  const steps = { starting: 'Resolving', cloning: 'Cloning the program', modules: 'Building its modules' }
   label.textContent =
-    job.phase === 'starting'
-      ? `Resolving ${job.version ?? ''}`
+    steps[job.phase] !== undefined
+      ? steps[job.phase]
       : job.total > 0
         ? `${formatBytes(job.received)} of ${formatBytes(job.total)}`
         : `${formatBytes(job.received)}`
@@ -153,8 +156,78 @@ function entryRow(entry) {
   return item
 }
 
+// A program in the family, as opposed to an emulator: it is a checkout beside the launcher, so
+// its row says where it landed rather than which version was unpacked into the emulators folder.
+function programRow(program) {
+  const item = document.createElement('li')
+  item.className = 'entry program'
+
+  const name = document.createElement('div')
+  name.className = 'name'
+  name.textContent = program.name
+
+  const kind = document.createElement('span')
+  kind.className = 'badge program'
+  kind.textContent = 'app'
+
+  const detail = document.createElement('div')
+  detail.className = 'detail'
+  detail.textContent = program.installed
+    ? `${program.version ?? 'installed'} · ${program.directory}`
+    : program.description
+
+  const actions = document.createElement('div')
+  actions.className = 'row-actions'
+
+  const busy = progress.has(program.id)
+
+  const install = document.createElement('button')
+  install.className = 'primary'
+  install.textContent = program.installed ? 'Reinstall' : 'Install'
+  install.disabled = busy
+  install.addEventListener('click', async () => {
+    install.disabled = true
+    log(`Installing ${program.name}…`)
+    try {
+      state = await api.installProgram(program.id)
+      log(`${program.name} installed. It appears on the launcher's rail when the launcher is back in front.`, 'good')
+      render()
+    } catch (error) {
+      log(`${program.name}: ${error.message}`, 'bad')
+    } finally {
+      install.disabled = false
+    }
+  })
+  actions.append(install)
+
+  if (program.installed) {
+    const remove = document.createElement('button')
+    remove.className = 'ghost'
+    remove.textContent = 'Remove'
+    remove.addEventListener('click', async () => {
+      remove.disabled = true
+      try {
+        state = await api.removeProgram(program.id)
+        log(`${program.name} removed from ${program.directory}. It is in the Recycle Bin.`)
+        render()
+      } catch (error) {
+        log(`${program.name}: ${error.message}`, 'bad')
+      } finally {
+        remove.disabled = false
+      }
+    })
+    actions.append(remove)
+  }
+
+  item.append(name, kind, detail, actions)
+
+  const bar = progressLine(program)
+  if (bar !== null) item.append(bar)
+  return item
+}
+
 function render() {
-  const { settings, entries, coreVersion, sevenZip } = state
+  const { settings, entries, programs, programsBase, coreVersion, sevenZip } = state
 
   elements.coreLine.textContent = `Core ${coreVersion} · ${entries.length} catalog entries`
   elements.installRoot.textContent = settings.installRoot
@@ -166,6 +239,10 @@ function render() {
 
   elements.entries.replaceChildren()
   for (const entry of entries) elements.entries.append(entryRow(entry))
+
+  elements.programsBase.textContent = `Programs folder: ${programsBase}`
+  elements.programs.replaceChildren()
+  for (const program of programs) elements.programs.append(programRow(program))
 }
 
 async function refresh() {
@@ -178,11 +255,17 @@ async function refresh() {
 }
 
 api.onProgress((payload) => {
+  // A clone narrates its own steps; those lines belong in the activity log, not on a progress bar.
+  if (payload.phase === 'log') {
+    log(payload.line)
+    return
+  }
+
   progress.set(payload.id, payload)
   if (state !== null) render()
   if (payload.phase === 'done') {
     progress.delete(payload.id)
-    log(`${payload.id} unpacked.`, 'good')
+    if (payload.program !== true) log(`${payload.id} unpacked.`, 'good')
   }
 })
 

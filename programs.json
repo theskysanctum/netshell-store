@@ -1,0 +1,29 @@
+{
+  "note": "The NetShell family's own programs. Each is a git repository checked out beside the launcher and started with the launcher's Electron, so installing one is a clone - and the only module build the store ever runs is for a program that ships a native dependency.",
+  "programs": [
+    {
+      "id": "netshell-downloads",
+      "name": "NetShell Downloads",
+      "folder": "netshell-downloads",
+      "repo": "https://github.com/theskysanctum/netshell-downloads.git",
+      "description": "Watches the clipboard and downloads every copied link with aria2, exactly as copied, into one folder",
+      "needsModules": false
+    },
+    {
+      "id": "netshell-rgsx",
+      "name": "NetShell RGSX",
+      "folder": "netshell-rgsx",
+      "repo": "https://github.com/theskysanctum/netshell-rgsx.git",
+      "description": "Retro Game Sets Xtra: the RGSX catalogue of platforms and games, downloaded into the platform folders",
+      "needsModules": false
+    },
+    {
+      "id": "netscapes",
+      "name": "Netscapes",
+      "folder": "Netscapes",
+      "repo": "https://github.com/theskysanctum/Netscapes.git",
+      "description": "Animated desktop wallpapers, with an editor and a creator. Its koffi dependency is built on install",
+      "needsModules": true
+    }
+  ]
+}

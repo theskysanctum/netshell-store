@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('netshellStore', {
   install: (id) => ipcRenderer.invoke('store:install', id),
   remove: (id) => ipcRenderer.invoke('store:remove', id),
   wire: (id) => ipcRenderer.invoke('store:wire', id),
+  installProgram: (id) => ipcRenderer.invoke('store:install-program', id),
+  removeProgram: (id) => ipcRenderer.invoke('store:remove-program', id),
   onProgress: (callback) => {
     const listener = (_event, payload) => callback(payload)
     ipcRenderer.on('store:progress', listener)

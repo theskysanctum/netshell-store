@@ -264,7 +264,108 @@ function installIsPresent(record) {
   return fs.existsSync(record.exePath)
 }
 
+// --- NetShell programs ---------------------------------------------------------------------------
+// A program in the family is a git checkout beside the launcher, started with the launcher's own
+// Electron, so installing one is a clone rather than an archive the store unpacks. One that ships a
+// native dependency also needs its modules built, which is the only npm this store ever runs.
+
+function programDirectory(program, base) {
+  return path.join(base, program.folder)
+}
+
+/** A program is installed when its own package.json is there; an empty folder proves nothing. */
+function programIsInstalled(program, base) {
+  try {
+    return fs.statSync(path.join(programDirectory(program, base), 'package.json')).isFile()
+  } catch {
+    return false
+  }
+}
+
+function programVersion(program, base) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(programDirectory(program, base), 'package.json'), 'utf8'))
+    return typeof manifest.version === 'string' ? manifest.version : null
+  } catch {
+    return null
+  }
+}
+
+/** Runs a step of an install with its output streamed a line at a time, for the activity log. */
+function runStep(command, args, { cwd = undefined, onLine = () => {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    // The last few lines are the useful part of a failure: npm says what it could not build, not
+    // just that it stopped.
+    const tail = []
+    const feed = (chunk) => {
+      for (const line of chunk.toString().split(/[\r\n]+/)) {
+        const trimmed = line.trim()
+        if (trimmed.length === 0) continue
+        tail.push(trimmed.slice(0, 200))
+        if (tail.length > 4) tail.shift()
+        onLine(trimmed)
+      }
+    }
+    child.stdout.on('data', feed)
+    child.stderr.on('data', feed)
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`${path.basename(command)} exited ${code}${tail.length > 0 ? `: ${tail.join(' | ')}` : ''}`))
+    })
+  })
+}
+
+/**
+ * npm as this store runs it. Windows will not spawn a .cmd directly (EINVAL), so npm goes through
+ * the command interpreter, which is what a terminal does with it as well.
+ */
+function npmInvocation(args) {
+  if (process.platform === 'win32') {
+    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', 'npm', ...args] }
+  }
+  return { command: 'npm', args }
+}
+
+/**
+ * Clones a program beside the launcher and, when it needs them, builds its modules.
+ *
+ * A clone that got that far but could not build its modules is thrown away rather than left behind:
+ * the launcher decides a program exists by its package.json, so a half-installed Netscapes would
+ * put a tile on the rail that cannot start. A folder that was already there is never touched.
+ */
+async function cloneProgram(program, { base, onProgress = () => {}, onLine = () => {} }) {
+  const directory = programDirectory(program, base)
+  if (programIsInstalled(program, base)) {
+    throw new Error(`${program.name} is already installed at ${directory}.`)
+  }
+
+  onProgress({ phase: 'cloning', received: 0, total: 0 })
+  // No --progress: git's per-object lines would flood the activity log with percentages, and the
+  // window already says which step it is on.
+  await runStep('git', ['clone', '--depth', '1', program.repo, directory], { onLine })
+
+  if (program.needsModules === true) {
+    onProgress({ phase: 'modules', received: 0, total: 0 })
+    const npm = npmInvocation(['install', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error'])
+    try {
+      await runStep(npm.command, npm.args, { cwd: directory, onLine })
+    } catch (error) {
+      await fsp.rm(directory, { recursive: true, force: true })
+      throw new Error(`${program.name}: cloned, but its modules could not be built (${error.message}).`)
+    }
+  }
+
+  onProgress({ phase: 'done', received: 0, total: 0 })
+  return { id: program.id, directory, version: programVersion(program, base) }
+}
+
 module.exports = {
+  programDirectory,
+  programIsInstalled,
+  programVersion,
+  cloneProgram,
   GITHUB_API,
   resolveEntry,
   packageEntry,

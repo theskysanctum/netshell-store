@@ -15,7 +15,7 @@
 // After an install it can run the vendored core's BIOS wiring for that emulator, which is the same
 // idempotent config write NetShell Setup performs; both are safe to run in either order.
 
-const { app, BrowserWindow, dialog, ipcMain } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const fsp = require('node:fs/promises')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -28,6 +28,7 @@ const store = require('./store')
 const SMOKE = process.argv.includes('--smoke')
 const ROOT = path.join(os.homedir(), 'NetShell')
 const CATALOG = require('./catalog.json')
+const PROGRAMS = require('./programs.json')
 
 app.setName('NetShell Store')
 
@@ -49,6 +50,16 @@ function sevenZipFile() {
 
 function downloadsDirectory() {
   return path.join(app.getPath('userData'), 'downloads')
+}
+
+/**
+ * Where the family's programs are checked out: beside the launcher, which owns this store's parent
+ * folder. NETSHELL_PROGRAMS_DIR moves it, which is how an install can be exercised against a
+ * scratch folder instead of the real one.
+ */
+function programsBase() {
+  const override = String(process.env.NETSHELL_PROGRAMS_DIR || '').trim()
+  return override.length > 0 ? path.resolve(override) : path.join(app.getAppPath(), '..')
 }
 
 
@@ -119,6 +130,21 @@ function buildState() {
     settings: currentSettings(),
     coreVersion: core.platforms.coreVersion(),
     sevenZip: sevenZip(),
+    programsBase: programsBase(),
+    // The family's own programs are not recorded anywhere: "installed" is the presence of a
+    // checkout's package.json, read fresh, so a folder removed behind this store's back reads as
+    // missing on the next refresh instead of claiming an install that is gone.
+    programs: PROGRAMS.programs.map((program) => ({
+      id: program.id,
+      name: program.name,
+      description: program.description,
+      repo: program.repo,
+      folder: program.folder,
+      directory: store.programDirectory(program, programsBase()),
+      installed: store.programIsInstalled(program, programsBase()),
+      version: store.programVersion(program, programsBase()),
+      needsModules: program.needsModules === true,
+    })),
     entries: CATALOG.entries.map((entry) => {
       const install = recorded[entry.id] ?? null
       return {
@@ -207,6 +233,37 @@ function registerHandlers() {
     return buildState()
   })
 
+  ipcMain.handle('store:install-program', async (_event, id) => {
+    const program = PROGRAMS.programs.find((candidate) => candidate.id === id)
+    if (program === undefined) throw new Error(`No NetShell program "${id}".`)
+
+    await store.cloneProgram(program, {
+      base: programsBase(),
+      onProgress: (payload) => sendProgress({ id, program: true, ...payload }),
+      onLine: (line) => sendProgress({ id, program: true, phase: 'log', line, received: 0, total: 0 }),
+    })
+
+    return buildState()
+  })
+
+  ipcMain.handle('store:remove-program', async (_event, id) => {
+    const program = PROGRAMS.programs.find((candidate) => candidate.id === id)
+    if (program === undefined) throw new Error(`No NetShell program "${id}".`)
+
+    const directory = store.programDirectory(program, programsBase())
+    if (fs.existsSync(directory)) {
+      // The Recycle Bin rather than a delete: a program is a git checkout that may hold someone's
+      // work, and this is the one action in this store that throws files away.
+      try {
+        await shell.trashItem(directory)
+      } catch {
+        await fsp.rm(directory, { recursive: true, force: true })
+      }
+    }
+
+    return buildState()
+  })
+
   /** The core's BIOS wiring for an emulator this store installed. Idempotent, like Setup's pass. */
   ipcMain.handle('store:wire', (_event, id) => {
     const entry = CATALOG.entries.find((candidate) => candidate.id === id)
@@ -283,6 +340,7 @@ function runSmoke() {
       rendered = await window.webContents.executeJavaScript(
         `({
           rows: document.querySelectorAll('.entry').length,
+          programs: document.querySelectorAll('.entry.program').length,
           installable: document.querySelectorAll('.entry button.primary:not(:disabled)').length,
           coreLine: document.getElementById('core-line').textContent,
           installRoot: document.getElementById('install-root').textContent,
@@ -300,6 +358,7 @@ function runSmoke() {
         coreVersion: state.coreVersion,
         catalog: state.entries.map((entry) => `${entry.id}:${entry.install === null ? 'not-installed' : entry.install.version}`),
         sevenZip: state.sevenZip,
+        programs: state.programs.map((program) => `${program.id}:${program.installed ? 'installed' : 'missing'}`),
         rendered,
         errors,
       })}\n`,
