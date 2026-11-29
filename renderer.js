@@ -8,6 +8,10 @@ const elements = {
   biosRoot: document.getElementById('bios-root'),
   romsRoot: document.getElementById('roms-root'),
   sevenZip: document.getElementById('sevenzip-line'),
+  categories: document.getElementById('categories'),
+  foldersPanel: document.getElementById('folders-panel'),
+  catalogPanel: document.getElementById('catalog-panel'),
+  programsPanel: document.getElementById('programs-panel'),
   entries: document.getElementById('entries'),
   programs: document.getElementById('programs'),
   programsBase: document.getElementById('programs-base'),
@@ -17,6 +21,10 @@ const elements = {
 
 let state = null
 const progress = new Map()
+
+// The category pressed above the lists. It filters both of them, so "Emulators" does not leave the
+// family's apps and the folder settings sitting between the rows someone is looking through.
+let category = 'all'
 
 function log(message, tone = 'plain') {
   const item = document.createElement('li')
@@ -237,12 +245,33 @@ function render() {
     ? '7zr.exe: not installed — .7z builds need the 7-Zip entry before they can be unpacked'
     : `7zr.exe: ${sevenZip}`
 
+  const shown = {
+    programs: category === 'all' || category === 'program' ? programs : [],
+    entries: category === 'all' ? entries : entries.filter((entry) => entry.kind === category),
+  }
+
+  const counts = {
+    all: entries.length + programs.length,
+    program: programs.length,
+    emulator: entries.filter((entry) => entry.kind === 'emulator').length,
+    tool: entries.filter((entry) => entry.kind === 'tool').length,
+  }
+  for (const button of elements.categories.querySelectorAll('.category')) {
+    button.setAttribute('aria-pressed', String(button.dataset.category === category))
+    button.querySelector('.count').textContent = String(counts[button.dataset.category] ?? 0)
+  }
+
+  // A panel with nothing in the pressed category goes away rather than standing there empty.
+  elements.foldersPanel.hidden = category !== 'all'
+  elements.catalogPanel.hidden = category !== 'all' && shown.entries.length === 0
+  elements.programsPanel.hidden = category !== 'all' && shown.programs.length === 0
+
   elements.entries.replaceChildren()
-  for (const entry of entries) elements.entries.append(entryRow(entry))
+  for (const entry of shown.entries) elements.entries.append(entryRow(entry))
 
   elements.programsBase.textContent = `Programs folder: ${programsBase}`
   elements.programs.replaceChildren()
-  for (const program of programs) elements.programs.append(programRow(program))
+  for (const program of shown.programs) elements.programs.append(programRow(program))
 }
 
 async function refresh() {
@@ -270,6 +299,15 @@ api.onProgress((payload) => {
 })
 
 document.getElementById('rescan').addEventListener('click', refresh)
+
+// Clicking a category only narrows what is on screen; the rows, their buttons and the order they are
+// reached in stay exactly as they were.
+for (const button of elements.categories.querySelectorAll('.category')) {
+  button.addEventListener('click', () => {
+    category = button.dataset.category
+    if (state !== null) render()
+  })
+}
 
 for (const button of document.querySelectorAll('[data-pick]')) {
   button.addEventListener('click', async () => {

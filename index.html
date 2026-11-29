@@ -19,7 +19,22 @@
     </header>
 
     <main>
-      <section class="panel">
+      <nav class="categories" id="categories" aria-label="Categories">
+        <button class="category" type="button" data-category="all" aria-pressed="true">
+          All<span class="count">0</span>
+        </button>
+        <button class="category" type="button" data-category="program" aria-pressed="false">
+          NetShell apps<span class="count">0</span>
+        </button>
+        <button class="category" type="button" data-category="emulator" aria-pressed="false">
+          Emulators<span class="count">0</span>
+        </button>
+        <button class="category" type="button" data-category="tool" aria-pressed="false">
+          Tools<span class="count">0</span>
+        </button>
+      </nav>
+
+      <section class="panel" id="folders-panel">
         <div class="panel-head">
           <h2>Folders</h2>
           <p>Where installs go and where the core's BIOS wiring points. Every NetShell program reads the shared folders.</p>
@@ -42,7 +57,7 @@
         <p class="hint" id="sevenzip-line">7zr.exe: checking…</p>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="catalog-panel">
         <div class="panel-head">
           <h2>Catalog</h2>
           <p>Resolved at install time from the source named on each row — a pinned URL, or a GitHub release's asset.</p>
@@ -56,7 +71,7 @@
         </form>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="programs-panel">
         <div class="panel-head">
           <h2>NetShell apps</h2>
           <p>Downloads, RGSX and Netscapes are installed here, beside the launcher, and started from

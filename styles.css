@@ -753,3 +753,42 @@ select:focus-visible {
   width: 14px;
   height: 14px;
 }
+
+/* The category row: one pill per sort of thing this store holds, the pressed one in the accent. It
+   is the only way to narrow the lists, so each pill is a 46px target with its own count. */
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.category {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.category:hover:not([aria-pressed='true']) {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.category[aria-pressed='true'] {
+  border-color: transparent;
+  background: linear-gradient(150deg, var(--shade-300), var(--shade-600));
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.category .count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
