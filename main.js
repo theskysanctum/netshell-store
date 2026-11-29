@@ -288,10 +288,12 @@ function registerHandlers() {
 
 function createWindow({ show = true } = {}) {
   mainWindow = new BrowserWindow({
-    width: 1080,
-    height: 800,
-    minWidth: 880,
-    minHeight: 620,
+    // Sized for the TV it is opened from, not for a desk: wide enough that a catalogue row and its
+    // buttons fit without wrapping, and tall enough to show a panel and a half at once.
+    width: 1280,
+    height: 860,
+    minWidth: 980,
+    minHeight: 660,
     show,
     backgroundColor: '#0a0a0a',
     // The window wears the glyph its tile wears, so the bar, Alt-Tab and the taskbar agree.
