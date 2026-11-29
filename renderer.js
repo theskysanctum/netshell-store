@@ -9,7 +9,6 @@ const elements = {
   romsRoot: document.getElementById('roms-root'),
   sevenZip: document.getElementById('sevenzip-line'),
   categories: document.getElementById('categories'),
-  foldersPanel: document.getElementById('folders-panel'),
   catalogPanel: document.getElementById('catalog-panel'),
   programsPanel: document.getElementById('programs-panel'),
   entries: document.getElementById('entries'),
@@ -22,9 +21,10 @@ const elements = {
 let state = null
 const progress = new Map()
 
-// The category pressed above the lists. It filters both of them, so "Emulators" does not leave the
-// family's apps and the folder settings sitting between the rows someone is looking through.
-let category = 'all'
+// The category pressed above the lists. Every row belongs to exactly one, so the page shows one
+// sort of thing at a time: there is no "All" to fall back to, and the folder settings above the
+// pills stay where they are because they are not an entry.
+let category = 'emulator'
 
 function log(message, tone = 'plain') {
   const item = document.createElement('li')
@@ -246,12 +246,11 @@ function render() {
     : `7zr.exe: ${sevenZip}`
 
   const shown = {
-    programs: category === 'all' || category === 'program' ? programs : [],
-    entries: category === 'all' ? entries : entries.filter((entry) => entry.kind === category),
+    programs: category === 'program' ? programs : [],
+    entries: entries.filter((entry) => entry.kind === category),
   }
 
   const counts = {
-    all: entries.length + programs.length,
     program: programs.length,
     emulator: entries.filter((entry) => entry.kind === 'emulator').length,
     tool: entries.filter((entry) => entry.kind === 'tool').length,
@@ -262,9 +261,8 @@ function render() {
   }
 
   // A panel with nothing in the pressed category goes away rather than standing there empty.
-  elements.foldersPanel.hidden = category !== 'all'
-  elements.catalogPanel.hidden = category !== 'all' && shown.entries.length === 0
-  elements.programsPanel.hidden = category !== 'all' && shown.programs.length === 0
+  elements.catalogPanel.hidden = shown.entries.length === 0
+  elements.programsPanel.hidden = shown.programs.length === 0
 
   elements.entries.replaceChildren()
   for (const entry of shown.entries) elements.entries.append(entryRow(entry))
