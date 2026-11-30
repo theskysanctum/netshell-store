@@ -299,7 +299,11 @@ function registerHandlers() {
     if (emulator === undefined) throw new Error(`The core does not know an emulator called "${emulatorId}".`)
 
     const { biosRoot, romsRoot } = currentSettings()
-    const changes = core.wiring.wireBios(emulator, { biosRoot, romsRoot })
+    // wireAll covers the controller as well: the pad it wires for is read from the launcher's feed, so
+    // an install that finishes here comes out with its pad already working.
+    const [result] = core.wiring.wireAll({ biosRoot, romsRoot, emulators: [emulator] })
+    if (result === undefined || result.error !== undefined) throw new Error(result ? result.error : 'Wiring returned nothing.')
+    const changes = result.changes
 
     return {
       emulator: emulator.name,

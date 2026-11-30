@@ -78,6 +78,17 @@
       "note": "Kodi publishes a Windows installer rather than an archive, so this entry runs it silently into a folder the store owns, in the emulators folder, with the catalog's /S plus NSIS's /D: no Program Files, and removing the entry removes the install. Kodi's installer is marked requireAdministrator, so Windows shows one permission prompt before it starts. Pinned to Kodi's own mirror."
     },
     {
+      "id": "cemu",
+      "name": "Cemu",
+      "kind": "emulator",
+      "coreId": "cemu",
+      "repo": "cemu-project/Cemu",
+      "asset": "-windows-x64\\.zip$",
+      "archive": "zip",
+      "exe": "Cemu.exe",
+      "note": "Cemu publishes a portable zip rather than an installer. Its controller profile names the pad by SDL GUID, which writing needs the connected pad for."
+    },
+    {
       "id": "sevenzip",
       "name": "7-Zip (7zr.exe)",
       "kind": "tool",
