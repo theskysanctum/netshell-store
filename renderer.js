@@ -66,7 +66,14 @@ function progressLine(entry) {
 
   const label = document.createElement('span')
   label.className = 'hint'
-  const steps = { starting: 'Resolving', cloning: 'Cloning the program', modules: 'Building its modules' }
+  const steps = {
+    starting: 'Resolving',
+    cloning: 'Cloning the program',
+    modules: 'Building its modules',
+    // A publisher's installer that Windows considers an administrator's runs behind its own
+    // permission prompt, so the row says why it is waiting instead of looking stuck at 100%.
+    installing: 'Installing — Windows may ask for permission',
+  }
   const bytes =
     job.total > 0 ? `${formatBytes(job.received)} of ${formatBytes(job.total)}` : formatBytes(job.received)
   label.textContent =

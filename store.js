@@ -268,6 +268,95 @@ async function installCores(entry, directory, { exePath = null, downloadsDir = o
 }
 
 /**
+ * Starts a file the way Explorer does, with the permission its manifest asks for, and waits.
+ *
+ * Windows refuses to CreateProcess a requireAdministrator program from an ordinary process — spawn
+ * answers EACCES, which is error 740, "this app needs elevation". ShellExecute's runas verb is how
+ * such an installer is meant to start: Windows asks once, the install runs with the rights it asked
+ * for, and waiting is possible through Start-Process. The command line goes through the environment
+ * rather than through PowerShell's arguments, so a folder with spaces or quotes reaches the
+ * installer exactly as written: NSIS reads /D=<folder> out of its raw command line and must not see
+ * the switch quoted.
+ */
+function runElevated(file, commandLine) {
+  const script = [
+    '$ErrorActionPreference = "Stop"',
+    'try {',
+    '  $p = Start-Process -FilePath $env:NETSHELL_INSTALLER -ArgumentList $env:NETSHELL_INSTALLER_ARGS -Verb RunAs -Wait -PassThru',
+    '  exit $p.ExitCode',
+    '} catch {',
+    '  [Console]::Error.WriteLine($_.Exception.Message)',
+    '  exit 1',
+    '}',
+  ].join('\n')
+
+  return new Promise((resolve, reject) => {
+    const child = spawn('powershell.exe', ['-NoProfile', '-Command', script], {
+      windowsHide: true,
+      // stderr is kept: a declined prompt and a failing installer both explain themselves there.
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: { ...process.env, NETSHELL_INSTALLER: file, NETSHELL_INSTALLER_ARGS: commandLine },
+    })
+
+    let errors = ''
+    child.stderr.on('data', (chunk) => {
+      errors += chunk.toString()
+      if (errors.length > 2000) errors = errors.slice(-2000)
+    })
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code === 0) {
+        resolve()
+        return
+      }
+      const lines = errors.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      const detail = lines[lines.length - 1] || ''
+      if (/canceled by the user/i.test(detail)) {
+        reject(new Error('the permission prompt was declined, so nothing was installed'))
+        return
+      }
+      reject(new Error(detail.length > 0 ? detail : `the installer exited ${code}`))
+    })
+  })
+}
+
+/**
+ * Installs an entry whose publisher ships an installer instead of an archive.
+ *
+ * Kodi has no Windows archive at all: its only download is an NSIS installer, and 7zr.exe can only
+ * unpack .7z, so the file is run the way its publisher intends. The entry's own switches come from
+ * the catalog (`installer: "/S"`) and the folder is handed over as NSIS's /D=<dir>, which installs
+ * there without asking. /D has to be the last thing on the command line and must not be quoted — a
+ * path with spaces is fine — so the arguments go through windowsVerbatimArguments rather than
+ * spawn's usual quoting.
+ *
+ * It is tried unelevated first and only re-run through the permission prompt when Windows refuses
+ * to start it: an installer that needs no rights installs without interrupting anyone.
+ */
+async function installWithInstaller(entry, file, directory, { onProgress = () => {} } = {}) {
+  const switches = String(entry.installer).trim().split(/\s+/).filter(Boolean)
+  await fsp.mkdir(directory, { recursive: true })
+  onProgress(0, 0, 'installing')
+
+  try {
+    await run(file, [...switches, `/D=${directory}`], { windowsVerbatimArguments: true })
+  } catch (error) {
+    // EACCES/EPERM here is the manifest, not a bad download: 740 arrives as EACCES from CreateProcess.
+    if (error.code !== 'EACCES' && error.code !== 'EPERM') throw error
+    await runElevated(file, [...switches, `/D=${directory}`].join(' '))
+  }
+
+  const exePath = await findExecutable(directory, entry.exe ?? null)
+  if (exePath === null) {
+    throw new Error(
+      `${entry.id}: the installer finished but left no ${entry.exe ?? 'executable'} in ${directory}` +
+        ' — it may have installed somewhere of its own.',
+    )
+  }
+  return exePath
+}
+
+/**
  * Fetches a catalog entry and unpacks it under installRoot/<id>. extraction is a separate step the
  * caller can skip (a tool such as 7zr.exe is a single file), which keeps this usable for both.
  */
@@ -297,7 +386,10 @@ async function installEntry(entry, { installRoot, downloadsDir, packages = {}, s
 
   let exePath = null
   let cores = 0
-  if (entry.kind === 'tool' && path.extname(resolved.assetName).toLowerCase() === '.exe') {
+  if (typeof entry.installer === 'string' && entry.installer.length > 0) {
+    // The download installs itself: there is no archive to unpack, only a folder to hand over.
+    exePath = await installWithInstaller(entry, archiveFile, directory, { onProgress })
+  } else if (entry.kind === 'tool' && path.extname(resolved.assetName).toLowerCase() === '.exe') {
     // A bare executable is the tool: keep it as-is instead of running it as an installer.
     await fsp.mkdir(directory, { recursive: true })
     exePath = path.join(directory, resolved.assetName)
@@ -448,6 +540,8 @@ module.exports = {
   findExecutable,
   findCoreFolder,
   installCores,
+  runElevated,
+  installWithInstaller,
   installEntry,
   installIsPresent,
 }
