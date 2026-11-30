@@ -14,6 +14,7 @@
 
 const fsp = require('node:fs/promises')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
 
@@ -207,6 +208,66 @@ async function findExecutable(directory, wanted = null) {
 }
 
 /**
+ * The folder under a freshly unpacked archive that holds cores: the shallowest one with a
+ * `*_libretro.dll` in it, or a `cores` folder when the pack is named that way.
+ */
+async function findCoreFolder(directory, depth = 0) {
+  let entries = []
+  try {
+    entries = await fsp.readdir(directory, { withFileTypes: true })
+  } catch {
+    return null
+  }
+
+  if (entries.some((entry) => entry.isFile() && /_libretro\.dll$/i.test(entry.name))) return directory
+  if (depth >= 3) return null
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const found = await findCoreFolder(path.join(directory, entry.name), depth + 1)
+    if (found !== null) return found
+  }
+  return null
+}
+
+/**
+ * RetroArch on its own can start nothing: the buildbot publishes the emulator without a single core
+ * and every core beside it as one archive. An entry that names `cores` gets that archive too, unpacked
+ * into the `cores` folder next to retroarch.exe — where RetroArch looks — so an install is playable
+ * instead of waiting for a platform to be tried and its core fetched one at a time.
+ */
+async function installCores(entry, directory, { exePath = null, downloadsDir = os.tmpdir(), sevenZip = null, onProgress = () => {}, fetchImpl = fetch, headers = {} } = {}) {
+  const extension = path.extname(new URL(entry.cores).pathname) || '.7z'
+  const archiveFile = path.join(downloadsDir, `${entry.id}-cores${extension}`)
+
+  await downloadTo(entry.cores, archiveFile, {
+    onProgress: (received, total) => onProgress(received, total, 'cores'),
+    fetchImpl,
+    headers,
+  })
+
+  const staging = await fsp.mkdtemp(path.join(os.tmpdir(), `netshell-cores-${entry.id}-`))
+  try {
+    await extractArchive(archiveFile, staging, { sevenZip })
+    const source = await findCoreFolder(staging)
+    if (source === null) throw new Error(`${entry.id}: the cores archive held no *_libretro.dll.`)
+
+    const destination = path.join(exePath === null ? directory : path.dirname(exePath), 'cores')
+    await fsp.mkdir(destination, { recursive: true })
+    let copied = 0
+    for (const name of await fsp.readdir(source)) {
+      if (!/\.dll$/i.test(name)) continue
+      await fsp.copyFile(path.join(source, name), path.join(destination, name))
+      copied += 1
+    }
+    return copied
+  } finally {
+    await fsp.rm(staging, { recursive: true, force: true })
+    await fsp.rm(archiveFile, { force: true })
+  }
+}
+
+/**
  * Fetches a catalog entry and unpacks it under installRoot/<id>. extraction is a separate step the
  * caller can skip (a tool such as 7zr.exe is a single file), which keeps this usable for both.
  */
@@ -235,6 +296,7 @@ async function installEntry(entry, { installRoot, downloadsDir, packages = {}, s
   await fsp.rm(directory, { recursive: true, force: true })
 
   let exePath = null
+  let cores = 0
   if (entry.kind === 'tool' && path.extname(resolved.assetName).toLowerCase() === '.exe') {
     // A bare executable is the tool: keep it as-is instead of running it as an installer.
     await fsp.mkdir(directory, { recursive: true })
@@ -243,6 +305,16 @@ async function installEntry(entry, { installRoot, downloadsDir, packages = {}, s
   } else {
     await extractArchive(archiveFile, directory, { sevenZip })
     exePath = await findExecutable(directory, entry.exe ?? null)
+    if (typeof entry.cores === 'string' && entry.cores.length > 0) {
+      cores = await installCores(entry, directory, {
+        exePath,
+        downloadsDir,
+        sevenZip,
+        onProgress,
+        fetchImpl,
+        headers: resolved.headers,
+      })
+    }
   }
 
   await fsp.rm(archiveFile, { force: true })
@@ -253,6 +325,8 @@ async function installEntry(entry, { installRoot, downloadsDir, packages = {}, s
     assetName: resolved.assetName,
     directory,
     exePath,
+    // How many cores came with it, so the row can say a RetroArch install is actually playable.
+    cores,
     installedAt: new Date().toISOString(),
   }
 }
@@ -372,6 +446,8 @@ module.exports = {
   downloadTo,
   extractArchive,
   findExecutable,
+  findCoreFolder,
+  installCores,
   installEntry,
   installIsPresent,
 }

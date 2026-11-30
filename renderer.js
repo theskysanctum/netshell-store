@@ -67,12 +67,14 @@ function progressLine(entry) {
   const label = document.createElement('span')
   label.className = 'hint'
   const steps = { starting: 'Resolving', cloning: 'Cloning the program', modules: 'Building its modules' }
+  const bytes =
+    job.total > 0 ? `${formatBytes(job.received)} of ${formatBytes(job.total)}` : formatBytes(job.received)
   label.textContent =
     steps[job.phase] !== undefined
       ? steps[job.phase]
-      : job.total > 0
-        ? `${formatBytes(job.received)} of ${formatBytes(job.total)}`
-        : `${formatBytes(job.received)}`
+      : job.phase === 'cores'
+        ? `All cores: ${bytes}`
+        : bytes
 
   wrapper.append(track, label)
   return wrapper
@@ -94,7 +96,9 @@ function entryRow(entry) {
   source.className = 'detail'
   source.textContent = entry.install === null
     ? entry.source
-    : `${entry.install.version} · ${entry.install.present ? entry.install.exePath : 'missing from disk'}`
+    : `${entry.install.version} · ${entry.install.present ? entry.install.exePath : 'missing from disk'}${
+        entry.install.cores > 0 ? ` · ${entry.install.cores} cores` : ''
+      }`
 
   const actions = document.createElement('div')
   actions.className = 'row-actions'

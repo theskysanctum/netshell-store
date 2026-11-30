@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "updated": "2026-11-27",
-  "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link, and a `package` is a zip in the packages repo below. Add entries with any of them; no code change is needed.",
+  "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link, and a `package` is a zip in the packages repo below. Add entries with any of them; no code change is needed. An entry may also name `cores`, a second archive unpacked into the install's cores folder — RetroArch publishes its emulator without any cores, so its entry fetches them with it.",
   "packages": {
     "repo": "theskysanctum/netshell-store",
     "ref": "main",
@@ -18,8 +18,9 @@
       "version": "1.22.2",
       "archive": "7z",
       "exe": "retroarch.exe",
+      "cores": "https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch_cores.7z",
       "bios": true,
-      "note": "Pinned to the libretro buildbot, which is where the Windows binary is published; GitHub carries source only."
+      "note": "Pinned to the libretro buildbot, which is where the Windows binary is published; GitHub carries source only. RetroArch ships without cores, so the buildbot's matching all-cores archive is installed with it."
     },
     {
       "id": "duckstation",

@@ -214,7 +214,9 @@ function registerHandlers() {
       packages: CATALOG.packages,
       githubToken: githubToken || null,
       sevenZip: sevenZip(),
-      onProgress: (received, total) => sendProgress({ id, phase: 'downloading', received, total }),
+      // phase defaults to the download; a catalog entry that also fetches cores reports that as its
+      // own phase so the window can say what the second wait is.
+      onProgress: (received, total, phase = 'downloading') => sendProgress({ id, phase, received, total }),
     })
 
     currentInstalls()[id] = record
