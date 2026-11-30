@@ -18,10 +18,10 @@
       "needsModules": false
     },
     {
-      "id": "netscapes",
-      "name": "Netscapes",
-      "folder": "Netscapes",
-      "repo": "https://github.com/theskysanctum/Netscapes.git",
+      "id": "netshell-escapes",
+      "name": "NetShell Escapes",
+      "folder": "netshell-escapes",
+      "repo": "https://github.com/theskysanctum/netshell-escapes.git",
       "description": "Animated desktop wallpapers, with an editor and a creator. Its koffi dependency is built on install",
       "needsModules": true,
       "appData": "netscapes"

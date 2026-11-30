@@ -498,7 +498,7 @@ function npmInvocation(args) {
  * Clones a program beside the launcher and, when it needs them, builds its modules.
  *
  * A clone that got that far but could not build its modules is thrown away rather than left behind:
- * the launcher decides a program exists by its package.json, so a half-installed Netscapes would
+ * the launcher decides a program exists by its package.json, so a half-installed Escapes would
  * put a tile on the rail that cannot start. A folder that was already there is never touched.
  */
 async function cloneProgram(program, { base, onProgress = () => {}, onLine = () => {} }) {

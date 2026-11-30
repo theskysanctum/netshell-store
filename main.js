@@ -64,7 +64,7 @@ function programsBase() {
 
 /**
  * The folder a program keeps for itself under %APPDATA%, where its own files live rather than its
- * checkout: Netscapes' wallpaper library is there. A program that names none keeps nothing outside
+ * checkout: Escapes' wallpaper library is there. A program that names none keeps nothing outside
  * its checkout.
  */
 function programData(program) {
@@ -279,7 +279,7 @@ function registerHandlers() {
     // The checkout goes to the Recycle Bin rather than being deleted: a program is a git checkout
     // that may hold someone's work, and this is the one action in this store that throws files away.
     await trash(store.programDirectory(program, programsBase()))
-    // So does what the program kept for itself. Netscapes installs every wallpaper into its own app
+    // So does what the program kept for itself. Escapes installs every wallpaper into its own app
     // data, which removing the checkout never touched: the folder went and the wallpapers it had
     // installed stayed behind, on disk and on the desktop.
     await trash(programData(program))
