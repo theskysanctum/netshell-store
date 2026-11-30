@@ -62,6 +62,29 @@ function programsBase() {
   return override.length > 0 ? path.resolve(override) : path.join(app.getAppPath(), '..')
 }
 
+/**
+ * The folder a program keeps for itself under %APPDATA%, where its own files live rather than its
+ * checkout: Netscapes' wallpaper library is there. A program that names none keeps nothing outside
+ * its checkout.
+ */
+function programData(program) {
+  if (typeof program.appData !== 'string' || program.appData.length === 0) return ''
+  return path.join(app.getPath('appData'), program.appData)
+}
+
+/**
+ * Removes a folder through the Recycle Bin: a program is a git checkout that may hold someone's work,
+ * and the wallpapers it installed are the same kind of thing.
+ */
+async function trash(directory) {
+  if (typeof directory !== 'string' || directory.length === 0 || !fs.existsSync(directory)) return
+  try {
+    await shell.trashItem(directory)
+  } catch {
+    await fsp.rm(directory, { recursive: true, force: true })
+  }
+}
+
 
 function defaultSettings() {
   return {
@@ -144,6 +167,7 @@ function buildState() {
       installed: store.programIsInstalled(program, programsBase()),
       version: store.programVersion(program, programsBase()),
       needsModules: program.needsModules === true,
+      appData: program.appData ?? null,
     })),
     entries: CATALOG.entries.map((entry) => {
       const install = recorded[entry.id] ?? null
@@ -252,16 +276,13 @@ function registerHandlers() {
     const program = PROGRAMS.programs.find((candidate) => candidate.id === id)
     if (program === undefined) throw new Error(`No NetShell program "${id}".`)
 
-    const directory = store.programDirectory(program, programsBase())
-    if (fs.existsSync(directory)) {
-      // The Recycle Bin rather than a delete: a program is a git checkout that may hold someone's
-      // work, and this is the one action in this store that throws files away.
-      try {
-        await shell.trashItem(directory)
-      } catch {
-        await fsp.rm(directory, { recursive: true, force: true })
-      }
-    }
+    // The checkout goes to the Recycle Bin rather than being deleted: a program is a git checkout
+    // that may hold someone's work, and this is the one action in this store that throws files away.
+    await trash(store.programDirectory(program, programsBase()))
+    // So does what the program kept for itself. Netscapes installs every wallpaper into its own app
+    // data, which removing the checkout never touched: the folder went and the wallpapers it had
+    // installed stayed behind, on disk and on the desktop.
+    await trash(programData(program))
 
     return buildState()
   })

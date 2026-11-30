@@ -220,7 +220,11 @@ function programRow(program) {
       remove.disabled = true
       try {
         state = await api.removeProgram(program.id)
-        log(`${program.name} removed from ${program.directory}. It is in the Recycle Bin.`)
+        log(
+          `${program.name} removed from ${program.directory}.` +
+            (program.appData ? ` The files it kept in its own app-data folder went with it.` : '') +
+            ' It is in the Recycle Bin.',
+        )
         render()
       } catch (error) {
         log(`${program.name}: ${error.message}`, 'bad')

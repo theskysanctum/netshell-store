@@ -23,7 +23,8 @@
       "folder": "Netscapes",
       "repo": "https://github.com/theskysanctum/Netscapes.git",
       "description": "Animated desktop wallpapers, with an editor and a creator. Its koffi dependency is built on install",
-      "needsModules": true
+      "needsModules": true,
+      "appData": "netscapes"
     },
     {
       "id": "netshell-play",
