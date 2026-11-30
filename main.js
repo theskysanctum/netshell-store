@@ -105,7 +105,15 @@ function currentSettings() {
   // The two folders are read fresh from the shell's shared settings, so a change made in Settings →
   // Advanced moves where this store installs without a restart.
   const shared = paths.read()
-  return { ...settings, installRoot: shared.emulatorsRoot, romsRoot: shared.romsRoot }
+  // The GitHub token is not this app's own: it lives with the family's other API keys, edited in
+  // NetShell Settings → API. Read fresh so a key saved there applies without a restart.
+  const shellKeys = core.apiKeys.get({ appDataDir: app.getPath('appData') })
+  return {
+    ...settings,
+    installRoot: shared.emulatorsRoot,
+    romsRoot: shared.romsRoot,
+    githubToken: shellKeys.github.token,
+  }
 }
 
 function saveSettings(patch = {}) {
@@ -214,8 +222,11 @@ function registerHandlers() {
   })
 
   ipcMain.handle('store:set-token', (_event, token) => {
-    // A GitHub token only raises the unauthenticated rate limit; it is this app's own setting.
-    saveSettings({ githubToken: String(token ?? '').trim() })
+    // One store for the family's keys, not a second copy here: Settings → API edits the same file,
+    // and the rest of the store's fields are sent back untouched.
+    const keys = core.apiKeys.get({ appDataDir: app.getPath('appData') })
+    keys.github.token = String(token ?? '').trim()
+    core.apiKeys.set(keys, { appDataDir: app.getPath('appData') })
     return buildState()
   })
 

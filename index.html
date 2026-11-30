@@ -60,7 +60,10 @@
           <p>Resolved at install time from the source named on each row — a pinned URL, or a GitHub release's asset.</p>
         </div>
         <ul class="entries" id="entries"></ul>
-        <p class="hint">A GitHub token is optional; it only raises GitHub's anonymous rate limit.</p>
+        <p class="hint">
+          A GitHub token is optional; it only raises GitHub's anonymous rate limit. It is kept with
+          the family's other keys in NetShell Settings → API, and this field edits the same one.
+        </p>
         <form class="row form" id="token-form">
           <label for="token">GitHub token</label>
           <input id="token" type="password" placeholder="ghp_… (optional)" autocomplete="off" />
