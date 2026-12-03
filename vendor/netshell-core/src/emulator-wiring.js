@@ -626,9 +626,9 @@ function connectedPad(appDataDir) {
 
 // RetroArch's own retroarch.cfg stays the user's, so NetShell's living-room settings are a second
 // file the launch points at with --appendconfig. Nothing on screen but the game — no OSD, no
-// notifications, no way into the menu from a stray shoulder press — and Select+Start to quit, since
-// a pad in a living room has no Escape key. RetroArch writes its config on exit, so this file has to
-// be the one it is told about, never the one it saves to.
+// notifications, no way into the menu from a stray shoulder press — and the Guide button back to
+// NetShell's card to quit, since a pad in a living room has no Escape key. RetroArch writes its
+// config on exit, so this file has to be the one it is told about, never the one it saves to.
 const RETROARCH_KIOSK_FILE = 'netshell-retroarch.cfg'
 const RETROARCH_KIOSK = [
   '# Written by NetShell and loaded with --appendconfig, so RetroArch\'s own retroarch.cfg is left',
@@ -703,9 +703,9 @@ const RETROARCH_KIOSK = [
     'input_game_focus_toggle',
   ].flatMap((key) => [`${key} = "nul"`, `${key}_btn = "nul"`]),
   '',
-  '# Leaving is the launcher\'s: Select+Start opens NetShell\'s menu, and its first row closes this',
-  '# emulator the way Alt+F4 would. RetroArch must not quit on the pair as well, or the menu would',
-  '# open over a game that is already going away. Escape keeps working for a keyboard.',
+  '# Leaving is the launcher\'s: Guide opens NetShell\'s card, and its first row closes this',
+  '# emulator the way Alt+F4 would. RetroArch must not quit on a pad button as well, or the card',
+  '# would open over a game that is already going away. Escape keeps working for a keyboard.',
   'quit_press_twice = "false"',
   'input_enable_hotkey = "nul"',
   'input_enable_hotkey_btn = "nul"',
