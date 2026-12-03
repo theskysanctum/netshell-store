@@ -25,14 +25,6 @@
       "description": "Animated desktop wallpapers, with an editor and a creator. Its koffi dependency is built on install",
       "needsModules": true,
       "appData": "netscapes"
-    },
-    {
-      "id": "netshell-play",
-      "name": "NetShell Play",
-      "folder": "netshell-play",
-      "repo": "https://github.com/theskysanctum/netshell-play.git",
-      "description": "A fullscreen frontend for the emulated library: a platform ribbon, a game shelf and a hero, browsed and started with the pad. Its koffi dependency drives the pad when NetShell is not running",
-      "needsModules": true
     }
   ]
 }
