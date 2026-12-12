@@ -14,7 +14,7 @@
       "name": "NetShell RGSX",
       "folder": "netshell-rgsx",
       "repo": "https://github.com/theskysanctum/netshell-rgsx.git",
-      "description": "Retro Game Sets Xtra: the RGSX catalogue of platforms and games, downloaded into the platform folders",
+      "description": "Browses a third-party catalogue of platforms and games and puts the files in the platform folders",
       "needsModules": false
     },
     {
