@@ -47,7 +47,12 @@ src/emulator-wiring.js        detection + BIOS folders, RetroArch system_directo
                               wiring, RetroAchievements
 src/api-keys.js               the family's API keys: one file in the profile, known services only
 src/index.js                  the one entry point: platforms, wiring, library, apiKeys and the rest
-tools/import-platform-data.mjs  regenerates the three data files from upstream source
+src/keyboard/index.html       the shared on-screen key grid: the page, its styles and its logic
+src/keyboard/keyboard.css     the grid's own theme, tinted by the host's accent
+src/keyboard/keyboard.js      selection, shift, caps and modifiers, handed to the host to type
+src/theme/theme.css           the shell's theme: fonts, greys, accent, fills and the backdrop
+src/theme/theme.js            the one theme applier: palette, secondary, dim, font and shades
+src/theme/fonts/              Exo 2, Roboto, Rajdhani, Orbitron and Inter, with licences
 tools/verify-core.mjs         shape checks + the append-only slug contract
 tools/selftest.js             exercises the modules against the real data
 tools/sync-to-app.sh          vendors this folder into an app, or checks for drift
@@ -129,6 +134,36 @@ vendored folder is the source.
 
 Each app keeps its registry at its own path under its own app-data folder. Never a shared file.
 
+### The on-screen key grid
+
+`src/keyboard/` is one page any program can show: the launcher's keyboard window
+(`electron/keyboard.js`) is its only host today. The grid is shared; the door is each program's,
+because who owns the pad and where a key goes differ per program — the launcher types system-wide
+through SendInput, and a page that types into its own fields would keep its own door.
+
+The page only knows `window.keyboard`, which the host's preload exposes:
+
+```js
+type(text)  key(vk)  combo(vk, modifiers)  close()
+prefs() → { accent }  onAction(action)  onHint(nintendo)  onMode('text' | 'pin')
+```
+
+It sends `accept`, `up`, `down`, `left`, `right`, `backspace`, `space`, `shift` and `reset` as
+actions, never keyboard events. A PIN field asks for the digits pad through `onMode('pin')`, and that
+pad is the keypad Windows 11 shows at sign-in with a controller plugged in: a digit on every button,
+no key to walk to, and the host sends `type:<digit>` for a button and `enter` for the submit. The
+window is created `focusable: false` and shown inactive, so it
+never takes focus: the host's own window keeps it, and its focused field receives what the grid
+types. The page is drawn in the shell's own theme — `src/theme/` holds `theme.css`, `theme.js` and the
+fonts — and reads its own width as the scale, so the grid looks the same in either program: the host
+passes the prefs it saved, palette, secondary, dim and font, through `prefs()` and the theme applies
+them exactly as it does for every shell page.
+
+The theme moved in here beside the grid for the same reason: a window drawn in it can live in this
+folder and be shown by any program. `src/keyboard/` and `src/theme/` are the core's page assets, not
+modules — nothing in `src/index.js` requires them, and the shell's pages and the grid load them by
+path.
+
 ### Where art and years come from
 
 `src/metadata.js` is the one module that goes to the network, so every call is awaited:
@@ -181,20 +216,11 @@ core.apiKeys.filePath({ appDataDir })             // …/netshell/api.json
 Pass the app's own `appDataDir` (Electron's `app.getPath('appData')`) so every program resolves the
 same profile; an app that omits it gets the platform default for `appData`.
 
-## Regenerating the data
+## Changing the data
 
-Only needed if the table itself changes (a new platform, a corrected extension):
+`data/platforms.json` and `data/cores.json` are the table now: the C# program they were first copied
+from is gone, so a new platform or a corrected extension is an edit of those two files by hand.
 
-```bash
-mkdir -p /tmp/gs-src && cd /tmp/gs-src
-base=https://raw.githubusercontent.com/theskysanctum/gridshell/master/src/GridShell.Core/Tiles
-curl -sSfLO $base/EmulationPlatform.cs
-curl -sSfLO $base/RetroArchCoreCatalog.cs
-
-cd - && node tools/import-platform-data.mjs --source /tmp/gs-src \
-  --commit 8163e9df1ca49e5da77eaee534a0b350e3828feb
-```
-
-The importer refuses duplicates, invalid slugs, unknown core slugs and empty extension lists, and
-prints the new baseline hash. `--commit` must be the full sha the files were fetched at, so the
-provenance in `data/*.json` always matches the actual source.
+`npm run verify` checks the shape, the version and the baseline, and `npm test` exercises the modules
+against the data. The baseline is append-only, so a removed slug fails the verify step: the table can
+grow and be corrected, never shrink.
