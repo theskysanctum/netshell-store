@@ -15,7 +15,7 @@ MIT License does not apply to it:
 
 Everything else — the Electron app (`main.js`, `preload.js`, `renderer.js`,
 `store.js`, `paths.js`, `index.html`, `styles.css`), `catalog.json`, the icons
-and the vendored `vendor/netshell-core` — is MIT, on the same terms as `LICENSE`.
+and the vendored `vendor/netstar-core` — is MIT, on the same terms as `LICENSE`.
 
 `catalog.json` entries are addresses, not copies: the emulators and tools it
 names are downloaded from their own publishers at install time and are never

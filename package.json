@@ -1,8 +1,8 @@
 {
-  "name": "netshell-store",
+  "name": "netstar-store",
   "version": "0.1.0",
   "private": true,
-  "description": "NetShell Store: installs emulators and tools from plain URLs, then wires them with the core",
+  "description": "NetStar Store: installs emulators and tools from plain URLs, then wires them with the core",
   "main": "main.js",
   "type": "commonjs",
   "scripts": {

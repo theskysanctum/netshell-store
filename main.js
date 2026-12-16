@@ -1,6 +1,6 @@
 'use strict'
 
-// NetShell Store - installs emulators and tools from plain URLs, then wires them with the core.
+// NetStar Store - installs emulators and tools from plain URLs, then wires them with the core.
 //
 // The catalog (catalog.json) is data: a GitHub release plus an asset pattern, a pinned url, or a
 // zip in the packages repo.
@@ -9,11 +9,11 @@
 //   installs.json  what it installed, with the executable it found
 //
 // Where an install goes is not this app's choice: the emulators folder and the games folder are the
-// shell's shared settings (paths.js, Settings → Advanced), the same folders NetShell ROMs reads and
-// NetShell Config wires, so an emulator installed here is found by all of them.
+// shell's shared settings (paths.js, Settings → Advanced), the same folders NetStar ROMs reads and
+// NetStar Config wires, so an emulator installed here is found by all of them.
 //
 // After an install it can run the vendored core's BIOS wiring for that emulator, which is the same
-// idempotent config write NetShell Setup performs; both are safe to run in either order.
+// idempotent config write NetStar Setup performs; both are safe to run in either order.
 
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const fsp = require('node:fs/promises')
@@ -21,16 +21,16 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
-const core = require('./vendor/netshell-core')
+const core = require('./vendor/netstar-core')
 const paths = require('./paths')
 const store = require('./store')
 
 const SMOKE = process.argv.includes('--smoke')
-const ROOT = path.join(os.homedir(), 'NetShell')
+const ROOT = path.join(os.homedir(), 'NetStar Shell')
 const CATALOG = require('./catalog.json')
 const PROGRAMS = require('./programs.json')
 
-app.setName('NetShell Store')
+app.setName('NetStar Store')
 
 let mainWindow = null
 let settings = null
@@ -54,11 +54,11 @@ function downloadsDirectory() {
 
 /**
  * Where the family's programs are checked out: beside the launcher, which owns this store's parent
- * folder. NETSHELL_PROGRAMS_DIR moves it, which is how an install can be exercised against a
+ * folder. NETSTAR_PROGRAMS_DIR moves it, which is how an install can be exercised against a
  * scratch folder instead of the real one.
  */
 function programsBase() {
-  const override = String(process.env.NETSHELL_PROGRAMS_DIR || '').trim()
+  const override = String(process.env.NETSTAR_PROGRAMS_DIR || '').trim()
   return override.length > 0 ? path.resolve(override) : path.join(app.getAppPath(), '..')
 }
 
@@ -106,7 +106,7 @@ function currentSettings() {
   // Advanced moves where this store installs without a restart.
   const shared = paths.read()
   // The GitHub token is not this app's own: it lives with the family's other API keys, edited in
-  // NetShell Settings → API. Read fresh so a key saved there applies without a restart.
+  // NetStar Shell Settings → API. Read fresh so a key saved there applies without a restart.
   const shellKeys = core.apiKeys.get({ appDataDir: app.getPath('appData') })
   return {
     ...settings,
@@ -213,7 +213,7 @@ function registerHandlers() {
 
     if (result.canceled || result.filePaths.length === 0) return buildState()
 
-    // The games and emulators folders are shared with the rest of NetShell, so a choice here is the
+    // The games and emulators folders are shared with the rest of NetStar Shell, so a choice here is the
     // same choice Settings → Advanced makes; only the BIOS folder is this store's own.
     if (kind === 'install') paths.write({ emulatorsRoot: result.filePaths[0] })
     else if (kind === 'roms') paths.write({ romsRoot: result.filePaths[0] })
@@ -272,7 +272,7 @@ function registerHandlers() {
 
   ipcMain.handle('store:install-program', async (_event, id) => {
     const program = PROGRAMS.programs.find((candidate) => candidate.id === id)
-    if (program === undefined) throw new Error(`No NetShell program "${id}".`)
+    if (program === undefined) throw new Error(`No NetStar Shell program "${id}".`)
 
     await store.cloneProgram(program, {
       base: programsBase(),
@@ -285,7 +285,7 @@ function registerHandlers() {
 
   ipcMain.handle('store:remove-program', async (_event, id) => {
     const program = PROGRAMS.programs.find((candidate) => candidate.id === id)
-    if (program === undefined) throw new Error(`No NetShell program "${id}".`)
+    if (program === undefined) throw new Error(`No NetStar Shell program "${id}".`)
 
     // The checkout goes to the Recycle Bin rather than being deleted: a program is a git checkout
     // that may hold someone's work, and this is the one action in this store that throws files away.
@@ -336,7 +336,7 @@ function createWindow({ show = true } = {}) {
     backgroundColor: '#0a0a0a',
     // The window wears the glyph its tile wears, so the bar, Alt-Tab and the taskbar agree.
     icon: path.join(__dirname, 'assets', 'icon.png'),
-    title: 'NetShell Store',
+    title: 'NetStar Store',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -425,18 +425,24 @@ app.on('window-all-closed', () => {
   app.quit()
 })
 
-// The accent NetShell's Settings → Theme holds. These programs are built and shipped on their own,
-// so they read the shell's settings file rather than sharing a module with it: no coupling, and the
-// window still opens in the right colour when it is started on its own.
-function shellAccent() {
+// The launcher's own preferences: its palette, its typeface, and the view it is set to. These
+// programs are built and shipped on their own, so they read the shell's settings file rather than
+// sharing a module with it: no coupling, and the window still opens in the right colour and the
+// right layout when it is started on its own.
+const SHELL_DEFAULTS = { accent: '#38bdf8', viewStyle: 'auto' }
+
+function shellPrefs() {
   try {
-    const file = path.join(app.getPath('appData'), 'netshell', 'settings.json')
-    const prefs = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const accent = String(prefs.accent || '')
-    return /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : '#f2f2f2'
+    const file = path.join(app.getPath('appData'), 'netstar-shell', 'settings.json')
+    return { ...SHELL_DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) }
   } catch {
-    return '#f2f2f2'
+    return { ...SHELL_DEFAULTS }
   }
 }
 
-ipcMain.handle('theme:accent', () => shellAccent())
+ipcMain.handle('shell:prefs', () => shellPrefs())
+// Kept for the accent poll the window already ran before the whole palette arrived.
+ipcMain.handle('theme:accent', () => {
+  const accent = String(shellPrefs().accent || '')
+  return /^#[0-9a-f]{6}$/i.test(accent) ? accent.toLowerCase() : '#38bdf8'
+})

@@ -17,15 +17,15 @@ const { app } = require('electron')
 function defaults() {
   const home = os.homedir()
   return {
-    romsRoot: path.join(home, 'NetShell', 'ROMs'),
-    emulatorsRoot: path.join(home, 'NetShell', 'Emulators'),
+    romsRoot: path.join(home, 'NetStar Shell', 'ROMs'),
+    emulatorsRoot: path.join(home, 'NetStar Shell', 'Emulators'),
     pools: [],
   }
 }
 
-/** The shell's shared settings file, whichever NetShell program is asking. */
+/** The shell's shared settings file, whichever NetStar Shell program is asking. */
 function file() {
-  return path.join(app.getPath('appData'), 'netshell', 'gaming.json')
+  return path.join(app.getPath('appData'), 'netstar-shell', 'gaming.json')
 }
 
 function absolute(value) {
@@ -72,10 +72,10 @@ function stored() {
 // file has not answered yet is taken from the first of those that has one; once written, no key is
 // missing again, so the import happens once per machine and a shared value always wins.
 const LEGACY = [
-  { program: 'NetShell ROMs', file: 'roms.json', keys: { romsRoot: 'romsRoot' } },
-  { program: 'NetShell Downloads', file: 'downloads.json', keys: { romsRoot: 'romsRoot' } },
-  { program: 'NetShell Store', file: 'store.json', keys: { emulatorsRoot: 'installRoot', romsRoot: 'romsRoot' } },
-  { program: 'NetShell Setup', file: 'setup.json', keys: { romsRoot: 'romsRoot' } },
+  { program: 'NetStar ROMs', file: 'roms.json', keys: { romsRoot: 'romsRoot' } },
+  { program: 'NetStar Downloads', file: 'downloads.json', keys: { romsRoot: 'romsRoot' } },
+  { program: 'NetStar Store', file: 'store.json', keys: { emulatorsRoot: 'installRoot', romsRoot: 'romsRoot' } },
+  { program: 'NetStar Setup', file: 'setup.json', keys: { romsRoot: 'romsRoot' } },
 ]
 
 function legacyFolders() {

@@ -2,7 +2,7 @@
 
 // The install pipeline, in plain Node so it can be exercised without Electron.
 //
-// Nothing here asks winget, a package feed or another NetShell app for anything: an entry is a
+// Nothing here asks winget, a package feed or another NetStar Shell app for anything: an entry is a
 // plain URL, or a GitHub release plus an asset pattern, and the result is files on disk under the
 // install root this app owns. The catalog is data (catalog.json), never code.
 //
@@ -157,8 +157,8 @@ async function extractArchive(file, destination, { sevenZip = null } = {}) {
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      'Expand-Archive -LiteralPath $env:NETSHELL_ARCHIVE -DestinationPath $env:NETSHELL_DEST -Force',
-    ], { env: { ...process.env, NETSHELL_ARCHIVE: file, NETSHELL_DEST: destination } })
+      'Expand-Archive -LiteralPath $env:NETSTAR_ARCHIVE -DestinationPath $env:NETSTAR_DEST -Force',
+    ], { env: { ...process.env, NETSTAR_ARCHIVE: file, NETSTAR_DEST: destination } })
     return
   }
 
@@ -246,7 +246,7 @@ async function installCores(entry, directory, { exePath = null, downloadsDir = o
     headers,
   })
 
-  const staging = await fsp.mkdtemp(path.join(os.tmpdir(), `netshell-cores-${entry.id}-`))
+  const staging = await fsp.mkdtemp(path.join(os.tmpdir(), `netstar-cores-${entry.id}-`))
   try {
     await extractArchive(archiveFile, staging, { sevenZip })
     const source = await findCoreFolder(staging)
@@ -282,7 +282,7 @@ function runElevated(file, commandLine) {
   const script = [
     '$ErrorActionPreference = "Stop"',
     'try {',
-    '  $p = Start-Process -FilePath $env:NETSHELL_INSTALLER -ArgumentList $env:NETSHELL_INSTALLER_ARGS -Verb RunAs -Wait -PassThru',
+    '  $p = Start-Process -FilePath $env:NETSTAR_INSTALLER -ArgumentList $env:NETSTAR_INSTALLER_ARGS -Verb RunAs -Wait -PassThru',
     '  exit $p.ExitCode',
     '} catch {',
     '  [Console]::Error.WriteLine($_.Exception.Message)',
@@ -295,7 +295,7 @@ function runElevated(file, commandLine) {
       windowsHide: true,
       // stderr is kept: a declined prompt and a failing installer both explain themselves there.
       stdio: ['ignore', 'ignore', 'pipe'],
-      env: { ...process.env, NETSHELL_INSTALLER: file, NETSHELL_INSTALLER_ARGS: commandLine },
+      env: { ...process.env, NETSTAR_INSTALLER: file, NETSTAR_INSTALLER_ARGS: commandLine },
     })
 
     let errors = ''
@@ -430,7 +430,7 @@ function installIsPresent(record) {
   return fs.existsSync(record.exePath)
 }
 
-// --- NetShell programs ---------------------------------------------------------------------------
+// --- NetStar Shell programs ---------------------------------------------------------------------------
 // A program in the family is a git checkout beside the launcher, started with the launcher's own
 // Electron, so installing one is a clone rather than an archive the store unpacks. One that ships a
 // native dependency also needs its modules built, which is the only npm this store ever runs.

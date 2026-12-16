@@ -5,7 +5,9 @@
 
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('netshellStore', {
+contextBridge.exposeInMainWorld('netstarStore', {
+  // The launcher's palette, typeface and view, so this window wears the shell's own clothes.
+  prefs: () => ipcRenderer.invoke('shell:prefs'),
   accent: () => ipcRenderer.invoke('theme:accent'),
   state: () => ipcRenderer.invoke('store:state'),
   pickRoot: (kind) => ipcRenderer.invoke('store:pick-root', kind),

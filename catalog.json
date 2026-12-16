@@ -3,7 +3,7 @@
   "updated": "2026-11-27",
   "note": "Entries resolve at install time: a `repo` is a GitHub release (asset is a pattern), a `url` is a pinned plain link, and a `package` is a zip in the packages repo below. Add entries with any of them; no code change is needed. An entry may also name `cores`, a second archive unpacked into the install's cores folder — RetroArch publishes its emulator without any cores, so its entry fetches them with it.",
   "packages": {
-    "repo": "theskysanctum/netshell-store",
+    "repo": "theskysanctum/netstar-store",
     "ref": "main",
     "path": "packages",
     "note": "Where `package` entries come from: zips committed in this folder are fetched at install time, from the raw host when the repo is public and through the API when a GitHub token is set."

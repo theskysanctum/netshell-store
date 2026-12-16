@@ -3,92 +3,119 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'" />
-    <title>NetShell Store</title>
+    <title>NetStar Store</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
+  <body class="view-desktop">
     <header class="bar">
       <div class="brand">
         <span class="mark">N</span>
         <div>
-          <h1>NetShell Store</h1>
+          <h1>NetStar Store</h1>
           <p class="sub" id="core-line">Loading core…</p>
         </div>
       </div>
-      <button class="ghost" id="rescan">Refresh</button>
-    </header>
 
-    <main>
-      <nav class="categories" id="categories" aria-label="Categories">
+      <!-- The sections sit in the bar in both views: the desktop layout keeps them small, the
+           console layout turns them into the room's row of names. -->
+      <nav class="categories" id="categories" aria-label="Sections">
         <button class="category" type="button" data-category="emulator" aria-pressed="true">
           Emulators<span class="count">0</span>
         </button>
         <button class="category" type="button" data-category="program" aria-pressed="false">
-          NetShell apps<span class="count">0</span>
+          NetStar Shell apps<span class="count">0</span>
         </button>
         <button class="category" type="button" data-category="tool" aria-pressed="false">
           Tools<span class="count">0</span>
         </button>
       </nav>
 
-      <section class="panel" id="folders-panel">
-        <div class="panel-head">
-          <h2>Folders</h2>
-          <p>Where installs go and where the core's BIOS wiring points. Every NetShell program reads the shared folders.</p>
-        </div>
-        <div class="row">
-          <label for="install-root">Installs</label>
-          <code id="install-root">—</code>
-          <button class="ghost" data-pick="install">Choose…</button>
-        </div>
-        <div class="row">
-          <label for="bios-root">BIOS</label>
-          <code id="bios-root">—</code>
-          <button class="ghost" data-pick="bios">Choose…</button>
-        </div>
-        <div class="row">
-          <label for="roms-root">ROM root</label>
-          <code id="roms-root">—</code>
-          <button class="ghost" data-pick="roms">Choose…</button>
-        </div>
-        <p class="hint" id="sevenzip-line">7zr.exe: checking…</p>
-      </section>
+      <div class="bar-actions">
+        <button class="ghost view-toggle" id="view-toggle" type="button" aria-label="Switch between the desktop and console layout">
+          Console view
+        </button>
+        <button class="ghost" id="rescan" type="button">Refresh</button>
+      </div>
+    </header>
 
-      <section class="panel" id="catalog-panel">
-        <div class="panel-head">
-          <h2>Catalog</h2>
-          <p>Resolved at install time from the source named on each row — a pinned URL, or a GitHub release's asset.</p>
-        </div>
-        <ul class="entries" id="entries"></ul>
-        <p class="hint">
-          A GitHub token is optional; it only raises GitHub's anonymous rate limit. It is kept with
-          the family's other keys in NetShell Settings → API, and this field edits the same one.
-        </p>
-        <form class="row form" id="token-form">
-          <label for="token">GitHub token</label>
-          <input id="token" type="password" placeholder="ghp_… (optional)" autocomplete="off" />
-          <button class="ghost" type="submit">Save</button>
-        </form>
-      </section>
+    <main>
+      <!-- The settings column: where installs go, the token, and the activity log. The desktop
+           layout keeps it beside the lists; the console layout puts it under them, since a couch
+           reads the lists first. -->
+      <aside class="side" id="side">
+        <section class="panel" id="folders-panel">
+          <div class="panel-head">
+            <h2>Folders</h2>
+            <p>Where installs go and where the core's BIOS wiring points. Every NetStar Shell program reads the shared folders.</p>
+          </div>
+          <div class="row">
+            <label for="install-root">Installs</label>
+            <code id="install-root">—</code>
+            <button class="ghost" type="button" data-pick="install">Choose…</button>
+          </div>
+          <div class="row">
+            <label for="bios-root">BIOS</label>
+            <code id="bios-root">—</code>
+            <button class="ghost" type="button" data-pick="bios">Choose…</button>
+          </div>
+          <div class="row">
+            <label for="roms-root">ROM root</label>
+            <code id="roms-root">—</code>
+            <button class="ghost" type="button" data-pick="roms">Choose…</button>
+          </div>
+          <p class="hint" id="sevenzip-line">7zr.exe: checking…</p>
+        </section>
 
-      <section class="panel" id="programs-panel">
-        <div class="panel-head">
-          <h2>NetShell apps</h2>
-          <p>Downloads, RGSX and Netscapes are installed here, beside the launcher, and started from
-            the launcher's rail once they are on disk.</p>
-        </div>
-        <ul class="entries" id="programs"></ul>
-        <p class="hint" id="programs-base">Programs folder: —</p>
-      </section>
+        <section class="panel" id="token-panel">
+          <div class="panel-head">
+            <h2>GitHub token</h2>
+            <p>A GitHub token is optional; it only raises GitHub's anonymous rate limit. It is kept with the family's other keys in NetStar Shell Settings → API, and this field edits the same one.</p>
+          </div>
+          <form class="row form" id="token-form">
+            <label for="token">Token</label>
+            <input id="token" type="password" placeholder="ghp_… (optional)" autocomplete="off" />
+            <button class="ghost" type="submit">Save</button>
+          </form>
+        </section>
 
-      <section class="panel log-panel">
-        <div class="panel-head">
-          <h2>Activity</h2>
+        <section class="panel log-panel">
+          <div class="panel-head">
+            <h2>Activity</h2>
+          </div>
+          <ol class="log" id="log"></ol>
+        </section>
+      </aside>
+
+      <div class="content">
+        <div class="content-head">
+          <div>
+            <h2 class="section-title" id="section-title">Emulators</h2>
+            <p class="section-sub" id="section-sub">Installed into the emulators folder and wired with the core.</p>
+          </div>
+          <p class="section-count" id="section-count"></p>
         </div>
-        <ol class="log" id="log"></ol>
-      </section>
+
+        <section class="shelf" id="catalog-panel">
+          <ul class="entries" id="entries"></ul>
+        </section>
+
+        <section class="shelf" id="programs-panel">
+          <ul class="entries" id="programs"></ul>
+          <p class="hint" id="programs-base">Programs folder: —</p>
+        </section>
+
+        <p class="empty" id="empty-note" hidden>Nothing in this section yet.</p>
+      </div>
     </main>
 
+    <!-- The couch's own line of keys: drawn in the console layout only. -->
+    <footer class="hintbar" id="hintbar" aria-hidden="true">
+      <span><kbd>←</kbd><kbd>→</kbd> move</span>
+      <span><kbd>Enter</kbd> open</span>
+      <span><kbd>Esc</kbd> back</span>
+    </footer>
+
+    <script src="theme/theme.js"></script>
     <script src="renderer.js"></script>
   </body>
 </html>

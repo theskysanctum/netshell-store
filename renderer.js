@@ -1,9 +1,14 @@
 'use strict'
 
-const api = window.netshellStore
+const api = window.netstarStore
 
 const elements = {
   coreLine: document.getElementById('core-line'),
+  sectionTitle: document.getElementById('section-title'),
+  sectionSub: document.getElementById('section-sub'),
+  sectionCount: document.getElementById('section-count'),
+  emptyNote: document.getElementById('empty-note'),
+  viewToggle: document.getElementById('view-toggle'),
   installRoot: document.getElementById('install-root'),
   biosRoot: document.getElementById('bios-root'),
   romsRoot: document.getElementById('roms-root'),
@@ -25,6 +30,23 @@ const progress = new Map()
 // sort of thing at a time: there is no "All" to fall back to, and the folder settings above the
 // pills stay where they are because they are not an entry.
 let category = 'emulator'
+
+// What each section is for, in the words the header and the console title use. The counts are added
+// when the page draws.
+const SECTIONS = {
+  emulator: {
+    title: 'Emulators',
+    sub: 'Installed into the emulators folder and wired with the core.',
+  },
+  program: {
+    title: 'NetStar Shell apps',
+    sub: 'Checked out beside the launcher and started from its rail.',
+  },
+  tool: {
+    title: 'Tools',
+    sub: 'The small helpers the rest of the family reaches for.',
+  },
+}
 
 function log(message, tone = 'plain') {
   const item = document.createElement('li')
@@ -87,9 +109,20 @@ function progressLine(entry) {
   return wrapper
 }
 
+// The plate's own mark: a big letter on the accent band. A catalogue entry has no icon file to
+// take one from, and the console layout needs something that reads from a sofa.
+function glyphFor(name) {
+  const glyph = document.createElement('span')
+  glyph.className = 'glyph'
+  glyph.setAttribute('aria-hidden', 'true')
+  glyph.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?'
+  return glyph
+}
+
 function entryRow(entry) {
   const item = document.createElement('li')
   item.className = 'entry'
+  item.tabIndex = 0
 
   const name = document.createElement('div')
   name.className = 'name'
@@ -168,7 +201,7 @@ function entryRow(entry) {
     actions.append(remove)
   }
 
-  item.append(name, kind, source, actions)
+  item.append(glyphFor(entry.name), name, kind, source, actions)
 
   const bar = progressLine(entry)
   if (bar !== null) item.append(bar)
@@ -180,6 +213,7 @@ function entryRow(entry) {
 function programRow(program) {
   const item = document.createElement('li')
   item.className = 'entry program'
+  item.tabIndex = 0
 
   const name = document.createElement('div')
   name.className = 'name'
@@ -242,7 +276,7 @@ function programRow(program) {
     actions.append(remove)
   }
 
-  item.append(name, kind, detail, actions)
+  item.append(glyphFor(program.name), name, kind, detail, actions)
 
   const bar = progressLine(program)
   if (bar !== null) item.append(bar)
@@ -274,6 +308,14 @@ function render() {
     button.setAttribute('aria-pressed', String(button.dataset.category === category))
     button.querySelector('.count').textContent = String(counts[button.dataset.category] ?? 0)
   }
+
+  // The header names the section that is showing, in the same words the tab carries.
+  const section = SECTIONS[category] || SECTIONS.emulator
+  const total = shown.entries.length + shown.programs.length
+  elements.sectionTitle.textContent = section.title
+  elements.sectionSub.textContent = section.sub
+  elements.sectionCount.textContent = total === 1 ? '1 item' : `${total} items`
+  elements.emptyNote.hidden = total > 0
 
   // A panel with nothing in the pressed category goes away rather than standing there empty.
   elements.catalogPanel.hidden = shown.entries.length === 0
@@ -338,56 +380,102 @@ document.getElementById('token-form').addEventListener('submit', async (event) =
 
 refresh()
 
-// --- The family accent ---------------------------------------------------------------------------
-// One colour, six shades, read from NetShell's Settings → Theme. Polled rather than pushed, because
-// this program has no channel back to the shell: cheap, and it picks a change up within a few
-// seconds without a restart.
+// --- The launcher's clothes ----------------------------------------------------------------------
+// The palette, the typeface and the view come from NetStar Shell's own settings, read in the main
+// process. Polled rather than pushed, because this program has no channel back to the shell: cheap,
+// and a change made there turns up here within a few seconds without a restart.
 
-const ACCENT_FALLBACK = '#f2f2f2'
+const VIEW_QUERY = new URLSearchParams(location.search).get('view')
+let shellView = 'desktop'
+// A press on the view key beats the setting for as long as this window lives, so a look at the other
+// layout is not undone by the next poll.
+let manualView = false
+let appliedView = ''
 
-function shadeParts(hex) {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''))
-  return match ? [parseInt(match[1], 16), parseInt(match[2], 16), parseInt(match[3], 16)] : null
+function viewFromPrefs(prefs) {
+  if (VIEW_QUERY === 'console' || VIEW_QUERY === 'desktop') return VIEW_QUERY
+  // The launcher's own rule: a forced console view is a console, and automatic or desktop is the
+  // desk. This window has no pad of its own to tell the two apart.
+  return prefs && prefs.viewStyle === 'consoleui' ? 'console' : 'desktop'
 }
 
-function toHex(channels) {
-  return '#' + channels.map((value) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, '0')).join('')
-}
-
-function mixTo(target, amount) {
-  const channels = shadeParts(currentAccent) || [242, 242, 242]
-  const towards = target === 'white' ? 255 : 0
-  return toHex(channels.map((value) => value + (towards - value) * amount))
-}
-
-let currentAccent = ACCENT_FALLBACK
-
-function applyAccent(accent) {
-  const channels = shadeParts(accent)
-  if (!channels) return
-  currentAccent = accent
-  const root = document.documentElement.style
-  const luminance = (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / 255
-  root.setProperty('--accent', accent)
-  root.setProperty('--accent-ink', luminance > 0.55 ? '#0a0a0a' : '#f5f5f5')
-  root.setProperty('--shade-100', mixTo('white', 0.82))
-  root.setProperty('--shade-200', mixTo('white', 0.62))
-  root.setProperty('--shade-300', mixTo('white', 0.36))
-  root.setProperty('--shade-400', accent)
-  root.setProperty('--shade-500', mixTo('black', 0.3))
-  root.setProperty('--shade-600', mixTo('black', 0.55))
-}
-
-async function syncShellAccent() {
-  const bridge = window.netshellStore
-  if (!bridge || typeof bridge.accent !== 'function') return
-  try {
-    const accent = await bridge.accent()
-    if (accent && accent !== currentAccent) applyAccent(accent)
-  } catch {
-    // the window keeps the accent it already has
+function applyView(view) {
+  const next = view === 'console' ? 'console' : 'desktop'
+  const changed = next !== appliedView
+  shellView = next
+  appliedView = next
+  const consoleView = next === 'console'
+  document.body.classList.toggle('view-console', consoleView)
+  document.body.classList.toggle('view-desktop', !consoleView)
+  if (elements.viewToggle) {
+    elements.viewToggle.textContent = consoleView ? 'Desktop view' : 'Console view'
+    elements.viewToggle.setAttribute('aria-pressed', String(consoleView))
+  }
+  // A changed layout takes the pointer to its first card, so the arrows have somewhere to start.
+  if (changed && consoleView) {
+    const first = document.querySelector('.entry')
+    if (first) first.focus({ preventScroll: true })
   }
 }
 
-syncShellAccent()
-setInterval(syncShellAccent, 4000)
+async function syncShellPrefs() {
+  const bridge = window.netstarStore
+  if (!bridge || typeof bridge.prefs !== 'function') return
+  try {
+    const prefs = await bridge.prefs()
+    if (prefs && window.applyNetStarTheme) window.applyNetStarTheme(prefs)
+    if (!manualView) applyView(viewFromPrefs(prefs))
+  } catch {
+    // the window keeps the colour and the view it already has
+  }
+}
+
+if (elements.viewToggle) {
+  elements.viewToggle.addEventListener('click', () => {
+    manualView = true
+    applyView(shellView === 'console' ? 'desktop' : 'console')
+  })
+}
+
+syncShellPrefs()
+setInterval(syncShellPrefs, 4000)
+
+// --- The keys ------------------------------------------------------------------------------------
+// The console layout is a couch's: the arrows walk the section row and the plates, Enter presses the
+// plate's own primary button, and Escape goes back to the section row. Nothing here takes a key the
+// desktop layout already used — these arrows had no meaning on this page before.
+
+function walkableCards() {
+  return [...document.querySelectorAll('.category, .entry')].filter((card) => card.offsetParent !== null)
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    const pressed = document.querySelector('.category[aria-pressed="true"]')
+    if (pressed) {
+      pressed.focus()
+      event.preventDefault()
+    }
+    return
+  }
+
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+  const list = walkableCards()
+  if (list.length === 0) return
+  const index = list.indexOf(document.activeElement)
+  const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+  const next = index === -1 ? 0 : Math.min(list.length - 1, Math.max(0, index + (back ? -1 : 1)))
+  list[next].focus()
+  event.preventDefault()
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return
+  const card = event.target instanceof Element ? event.target.closest('.entry') : null
+  // Only the plate itself, not a button inside it: those already answer Enter on their own.
+  if (!card || event.target !== card) return
+  const primary = card.querySelector('button.primary:not(:disabled)')
+  if (!primary) return
+  event.preventDefault()
+  primary.click()
+})
